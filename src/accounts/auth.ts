@@ -129,8 +129,9 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 }
 
 export async function signSession(secret: string, payload: SessionPayload): Promise<string> {
+  const withIat: SessionPayload = payload.iat ? payload : { ...payload, iat: Math.floor(Date.now() / 1000) }
   const header = b64url(utf8(JSON.stringify({ alg: 'HS256', typ: 'JWT' })))
-  const body = b64url(utf8(JSON.stringify(payload)))
+  const body = b64url(utf8(JSON.stringify(withIat)))
   const data = `${header}.${body}`
   const sig = await crypto.subtle.sign('HMAC', await hmacKey(secret), utf8(data))
   return `${data}.${b64url(sig)}`
@@ -262,12 +263,46 @@ export function readSessionToken(cfg: ResolvedConfig<any, any>, request: Request
   return readCookie(request, cfg.cookieName)
 }
 
-/** The signed-in session from the cookie, or null. */
+export const AUTH_MIN_IAT_KEY = 'auth_min_iat'
+
+function minIatKey(cfg: ResolvedConfig<any, any>, scopeKey?: string): string {
+  return `${cfg.kvPrefix}${scopeKey ? `${scopeKey}:` : ''}${AUTH_MIN_IAT_KEY}`
+}
+
+/** Instant break-glass cutoff ("sign out all sessions"). Fails OPEN on KV blip/absence. */
+export async function minValidIat(cfg: ResolvedConfig<any, any>, b: Bindings, scopeKey?: string): Promise<number> {
+  if (!b.kv) return 0
+  try {
+    const raw = await b.kv.get(minIatKey(cfg, scopeKey))
+    return raw ? parseInt(raw, 10) || 0 : 0
+  } catch {
+    return 0
+  }
+}
+
+export async function revokeSessionsBefore(
+  cfg: ResolvedConfig<any, any>,
+  b: Bindings,
+  scopeKey?: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<number> {
+  if (!b.kv) throw new Error('KV store required for session revocation.')
+  await b.kv.put(minIatKey(cfg, scopeKey), String(nowSec), { expirationTtl: 60 * 60 * 24 * 60 })
+  return nowSec
+}
+
+/** The signed-in session from the cookie, or null. Honors `auth_min_iat` when `iat` is stamped. */
 export async function currentSession(cfg: ResolvedConfig<any, any>, b: Bindings, request: Request): Promise<SessionPayload | null> {
   if (!b.jwtSecret) return null
   const token = readSessionToken(cfg, request)
   if (!token) return null
-  return verifySession(b.jwtSecret, token)
+  const payload = await verifySession(b.jwtSecret, token)
+  if (!payload) return null
+  if (typeof payload.iat === 'number') {
+    const minIat = await minValidIat(cfg, b)
+    if (minIat && payload.iat < minIat) return null
+  }
+  return payload
 }
 
 // ---- KV rate limit --------------------------------------------------------

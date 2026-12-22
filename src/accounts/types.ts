@@ -206,6 +206,7 @@ export interface SessionPayload {
   email: string
   hubSub?: string
   hubUserId?: string
+  iat?: number
   exp: number
 }
 

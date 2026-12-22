@@ -42,12 +42,41 @@ export interface PlatformOrgPatch {
   syndicateMuted?: boolean
 }
 
+export interface SupportSessionRequest {
+  by: string
+  reason: string
+  minutes: number
+}
+
+export interface SupportSessionResult {
+  token: string
+  expiresAt: string
+  logged: boolean
+}
+
 export interface PlatformFederationAdapter {
   app: string
   version: string
   getSummary(): Promise<PlatformSummary>
   listOrgs(): Promise<PlatformOrgRecord[]>
   patchOrg(id: string, patch: PlatformOrgPatch): Promise<PlatformOrgRecord | null>
+  createSupportSession?(orgId: string, req: SupportSessionRequest): Promise<SupportSessionResult | null>
+}
+
+export function renderSupportLogSchema(opts: { tablePrefix: string }): string {
+  const p = opts.tablePrefix
+  return [
+    `CREATE TABLE IF NOT EXISTS ${p}support_log (`,
+    `  id TEXT PRIMARY KEY,`,
+    `  org_id TEXT NOT NULL,`,
+    `  actor TEXT NOT NULL,`,
+    `  reason TEXT NOT NULL,`,
+    `  minutes INTEGER NOT NULL,`,
+    `  expires_at TEXT NOT NULL,`,
+    `  created_at TEXT NOT NULL DEFAULT (datetime('now'))`,
+    `);`,
+    `CREATE INDEX IF NOT EXISTS idx_${p}support_log_org ON ${p}support_log(org_id);`,
+  ].join('\n') + '\n'
 }
 
 function jsonResp(data: unknown, status = 200): Response {
@@ -107,6 +136,21 @@ export async function handlePlatformFederation(
     const updated = await adapter.patchOrg(decodeURIComponent(patchMatch[1]), patch)
     if (!updated) return jsonResp({ error: 'Organization not found' }, 404)
     return jsonResp({ ok: true, org: updated }, 200)
+  }
+
+  const supportMatch = /^\/_platform\/orgs\/([^/]+)\/support-session$/.exec(pathname)
+  if (supportMatch && request.method === 'POST') {
+    if (!adapter.createSupportSession) {
+      return jsonResp({ error: 'Support sessions are not enabled on this app.' }, 501)
+    }
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+    const reason = String(body.reason || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 240)
+    if (!reason) return jsonResp({ error: 'A non-empty reason is required for audited support access.' }, 400)
+    const by = String(body.by || 'platform-admin').trim().slice(0, 80) || 'platform-admin'
+    const minutes = Math.max(5, Math.min(60, Math.floor(Number(body.minutes) || 15)))
+    const res = await adapter.createSupportSession(decodeURIComponent(supportMatch[1]), { by, reason, minutes })
+    if (!res) return jsonResp({ error: 'Organization not found' }, 404)
+    return jsonResp({ ok: true, ...res }, 200)
   }
 
   return jsonResp({ error: 'Not found' }, 404)

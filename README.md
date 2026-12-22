@@ -11,7 +11,12 @@ Zero-dependency **MIT** shared platform seam for Cloudflare Workers across the f
 | `src/connect/` | `./connect` | Stripe Connect Standard (fail-closed welded key `sk_live_...|acct_...`) & Square OAuth URL + token exchange |
 | `src/webhooks/` | `./webhooks` | Canonical HMAC-SHA256 webhook signing & verification (`t=<unix>,v1=<hex>`) with replay protection |
 | `src/domains/` | `./domains` | Custom hostname validation, reserved labels, per-isolate TTL cache, Cloudflare for SaaS API helpers |
-| `src/federation/` | `./federation` | Uniform `/_platform/summary`, `/_platform/orgs`, and `PATCH /_platform/orgs/:id` federation contract |
+| `src/federation/` | `./federation` | Uniform `/_platform/summary`, `/_platform/orgs`, `PATCH /_platform/orgs/:id`, and audited `POST /_platform/orgs/:id/support-session` |
+| `src/passkeys/` | `./passkeys` | Zero-dep WebAuthn Passkeys verifier (ES256/RS256, CBOR, clone-counter check, D1 schema) |
+| `src/access/` | `./access` | Zero-account expiring/revocable scoped access codes (`door`, `talent`, `venue`, `booth`, `screen`, `printer`, `partner`) |
+| `src/oauth/` | `./oauth` | Stateless-client OAuth 2.1 + PKCE server (`mcp`, `platform`, and `signin` scopes) |
+
+See [docs/ECOSYSTEM_ROADMAP.md](docs/ECOSYSTEM_ROADMAP.md) for the 12-repo storage audit and strangler-fig migration plan.
 
 ## Vendoring & Drift Check
 

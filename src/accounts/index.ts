@@ -19,9 +19,9 @@ import type {
   HubPlanFeature, HubTarget, HubTargetOptions, OperatorContext, PlanDef, ResolvedConfig, SessionPayload, WebhookHooks,
 } from './types.ts'
 import {
-  DEFAULT_SESSION_TTL_SEC, bearerToken, clearCookie, consumeMagicToken, currentSession, devLinkAllowed,
-  formatClearCookie, formatSessionCookie, isAdminAuthorized, mintMagicToken, openModeAllowed, rateLimit,
-  readBearerOrCookieToken, readBindings, readCookie, readSessionToken, resolveConfig, sessionCookie, signSession,
+  AUTH_MIN_IAT_KEY, DEFAULT_SESSION_TTL_SEC, bearerToken, clearCookie, consumeMagicToken, currentSession, devLinkAllowed,
+  formatClearCookie, formatSessionCookie, isAdminAuthorized, minValidIat, mintMagicToken, openModeAllowed, rateLimit,
+  readBearerOrCookieToken, readBindings, readCookie, readSessionToken, resolveConfig, revokeSessionsBefore, sessionCookie, signSession,
   timingSafeEqual, verifySession, verifySessionRequest,
 } from './auth.ts'
 import { TIERS, cleanHubPlan, hubFeatureAllowed, isSuperadminEmail, limitsFor, tierForPlan, type EcosystemTier } from './plans.ts'
@@ -54,9 +54,9 @@ export type { SquareCard, SquareSubscription, SquareWebhookEvent } from './squar
 export { renderSchema, renderSquareUpgrade, renderHubUpgrade } from './schema.ts'
 export type { SchemaOptions } from './schema.ts'
 export {
-  DEFAULT_SESSION_TTL_SEC, signSession, verifySession, timingSafeEqual, bearerToken, b64url, b64urlToBytes,
+  AUTH_MIN_IAT_KEY, DEFAULT_SESSION_TTL_SEC, signSession, verifySession, timingSafeEqual, bearerToken, b64url, b64urlToBytes,
   devLinkAllowed, openModeAllowed, isAdminAuthorized, formatSessionCookie, formatClearCookie, readCookie,
-  readBearerOrCookieToken, verifySessionRequest,
+  readBearerOrCookieToken, verifySessionRequest, minValidIat, revokeSessionsBefore,
 } from './auth.ts'
 export { TIERS, limitsFor, tierForPlan, cleanHubPlan, hubFeatureAllowed, isSuperadminEmail } from './plans.ts'
 export { checkHubEntitlement, resolveAccountEntitlement } from './entitlement.ts'
@@ -87,6 +87,8 @@ export interface Accounts<L, P extends string> {
   clearCookie(secure: boolean): string
   readSessionToken(request: Request): string
   currentSession(request: Request, env: object): Promise<SessionPayload | null>
+  minValidIat(env: object, scopeKey?: string): Promise<number>
+  revokeSessionsBefore(env: object, scopeKey?: string, nowSec?: number): Promise<number>
   /** Fixed-window KV counter under `${kvPrefix}rl:<bucket>`; fails open without KV. */
   rateLimit(env: object, bucket: string, limit: number, windowSec: number): Promise<boolean>
 
@@ -175,6 +177,8 @@ export function createAccounts<L, P extends string>(config: AccountsConfig<L, P>
     clearCookie: (secure) => clearCookie(cfg, secure),
     readSessionToken: (request) => readSessionToken(cfg, request),
     currentSession: (request, env) => currentSession(cfg, b(env), request),
+    minValidIat: (env, scopeKey) => minValidIat(cfg, b(env), scopeKey),
+    revokeSessionsBefore: (env, scopeKey, nowSec) => revokeSessionsBefore(cfg, b(env), scopeKey, nowSec),
     rateLimit: (env, bucket, limit, windowSec) => rateLimit(cfg, b(env), bucket, limit, windowSec),
 
     limitsFor: (plan) => limitsFor(cfg.plans, plan),
