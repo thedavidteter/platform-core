@@ -1,0 +1,27 @@
+{
+  "name": "platform-core",
+  "version": "0.1.0",
+  "description": "Zero-dependency MIT platform core seam for Cloudflare Workers: accounts, magic-link & Hub SSO, Stripe/Square subscriptions & Connect OAuth, orgs, scoped API keys, HMAC webhooks, custom hostnames, and fleet federation.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./accounts": "./src/accounts/index.ts",
+    "./org": "./src/org/org.ts",
+    "./connect": "./src/connect/connect.ts",
+    "./webhooks": "./src/webhooks/webhooks.ts",
+    "./domains": "./src/domains/custom-hostname.ts",
+    "./federation": "./src/federation/platform-contract.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
