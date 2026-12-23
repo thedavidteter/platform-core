@@ -28,6 +28,7 @@ export function renderSchema(opts: SchemaOptions): string {
     `  id TEXT PRIMARY KEY,`,
     `  email TEXT NOT NULL UNIQUE,`,
     `  hub_sub TEXT,`,
+    `  google_sub TEXT,`,
     `  display_name TEXT,`,
     `  plan TEXT NOT NULL DEFAULT 'free',`,
     `  subscription_status TEXT,`,
@@ -41,6 +42,7 @@ export function renderSchema(opts: SchemaOptions): string {
     `);`,
     `CREATE INDEX IF NOT EXISTS idx_${p}accounts_email ON ${p}accounts(email);`,
     `CREATE INDEX IF NOT EXISTS idx_${p}accounts_hub_sub ON ${p}accounts(hub_sub);`,
+    `CREATE INDEX IF NOT EXISTS idx_${p}accounts_google_sub ON ${p}accounts(google_sub);`,
     `CREATE INDEX IF NOT EXISTS idx_${p}accounts_stripe_customer ON ${p}accounts(stripe_customer_id);`,
     `CREATE INDEX IF NOT EXISTS idx_${p}accounts_square_customer ON ${p}accounts(square_customer_id);`,
   ]
@@ -86,5 +88,17 @@ export function renderHubUpgrade(opts: { tablePrefix: string }): string {
   return [
     `ALTER TABLE ${p}accounts ADD COLUMN hub_sub TEXT;`,
     `CREATE INDEX IF NOT EXISTS idx_${p}accounts_hub_sub ON ${p}accounts(hub_sub);`,
+  ].join('\n') + '\n'
+}
+
+/**
+ * The upgrade for a table rendered before Google Sign-In linking: adds
+ * `google_sub` so accounts can be matched by Google's stable `sub` as well as email.
+ */
+export function renderGoogleUpgrade(opts: { tablePrefix: string }): string {
+  const p = opts.tablePrefix
+  return [
+    `ALTER TABLE ${p}accounts ADD COLUMN google_sub TEXT;`,
+    `CREATE INDEX IF NOT EXISTS idx_${p}accounts_google_sub ON ${p}accounts(google_sub);`,
   ].join('\n') + '\n'
 }

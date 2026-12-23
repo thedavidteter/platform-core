@@ -21,6 +21,15 @@ export class HubLinkConflictError extends Error {
   }
 }
 
+export class GoogleLinkConflictError extends Error {
+  readonly code = 'GOOGLE_SUB_CONFLICT'
+  readonly status = 409
+  constructor(message = 'Account is already linked to a different Google identity.') {
+    super(message)
+    this.name = 'GoogleLinkConflictError'
+  }
+}
+
 export class UnverifiedEmailError extends Error {
   readonly code = 'EMAIL_UNVERIFIED'
   readonly status = 400
@@ -41,11 +50,13 @@ export class AccountNotFoundError extends Error {
 
 function rowToAccount(row: any): Account {
   const hubSub = row.hub_sub ? String(row.hub_sub).trim() || undefined : undefined
+  const googleSub = row.google_sub ? String(row.google_sub).trim() || undefined : undefined
   return {
     id: row.id,
     email: row.email,
     hubSub,
     ...(hubSub ? { hubUserId: hubSub } : {}),
+    ...(googleSub ? { googleSub } : {}),
     displayName: row.display_name ?? undefined,
     plan: row.plan ?? 'free',
     subscriptionStatus: row.subscription_status ?? undefined,
@@ -107,6 +118,20 @@ export class AccountsStore {
 
   getByHubUserId(hubUserId: string): Promise<Account | null> {
     return this.getByHubSub(hubUserId)
+  }
+
+  async getByGoogleSub(googleSub: string): Promise<Account | null> {
+    const sub = String(googleSub || '').trim()
+    if (!sub) return null
+    try {
+      const row = await this.db
+        .prepare(`SELECT * FROM ${this.table} WHERE google_sub = ? AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1`)
+        .bind(sub)
+        .first<any>()
+      return row ? rowToAccount(row) : null
+    } catch {
+      return null
+    }
   }
 
   async getById(id: string): Promise<Account | null> {
@@ -277,6 +302,115 @@ export class AccountsStore {
       throw new HubLinkConflictError()
     }
     return this.bindHubSub(byEmail, sub)
+  }
+
+  private async bindGoogleSub(account: Account, sub: string, displayName?: string | null): Promise<Account> {
+    const now = new Date().toISOString()
+    const cleanName = typeof displayName === 'string' && displayName.trim() ? displayName.trim().slice(0, 120) : null
+    try {
+      const res = cleanName
+        ? await this.db
+            .prepare(
+              `UPDATE ${this.table}
+               SET google_sub = ?, display_name = COALESCE(NULLIF(display_name, ''), ?), updated_at = ?
+               WHERE id = ? AND (google_sub IS NULL OR google_sub = '') AND deleted_at IS NULL`
+            )
+            .bind(sub, cleanName, now, account.id)
+            .run()
+        : await this.db
+            .prepare(
+              `UPDATE ${this.table} SET google_sub = ?, updated_at = ?
+               WHERE id = ? AND (google_sub IS NULL OR google_sub = '') AND deleted_at IS NULL`
+            )
+            .bind(sub, now, account.id)
+            .run()
+      const fresh = await this.getById(account.id)
+      if (fresh) {
+        if (fresh.googleSub === sub) return fresh
+        if (fresh.googleSub && fresh.googleSub !== sub) {
+          throw new GoogleLinkConflictError()
+        }
+      }
+      if ((res as any)?.meta?.changes > 0) {
+        return {
+          ...account,
+          googleSub: sub,
+          displayName: account.displayName || cleanName || undefined,
+          updatedAt: now,
+        }
+      }
+      return account
+    } catch (err) {
+      if (err instanceof GoogleLinkConflictError) throw err
+      // Migration not yet applied on an older deployment; return the email-matched row.
+      return account
+    }
+  }
+
+  /**
+   * Find or create an account for a Google Sign-In (`sub` + verified `email`),
+   * linking an existing email-matched account to `google_sub` on first Google login.
+   * Refuses unverified emails and never overwrites a differing `google_sub`.
+   */
+  async upsertByGoogle(
+    googleSub: string | undefined,
+    email: string,
+    superadmin = false,
+    opts?: { emailVerified?: boolean; displayName?: string | null },
+  ): Promise<Account> {
+    const sub = String(googleSub || '').trim()
+    if (sub) {
+      const bySub = await this.getByGoogleSub(sub)
+      if (bySub) return bySub
+    }
+    if (opts?.emailVerified === false) {
+      throw new UnverifiedEmailError()
+    }
+    const em = normEmail(email)
+    if (!em) throw new Error('email is required')
+
+    const existing = await this.getByEmail(em)
+    if (existing) {
+      if (sub) {
+        if (existing.googleSub && existing.googleSub !== sub) {
+          throw new GoogleLinkConflictError()
+        }
+        if (!existing.googleSub) {
+          return this.bindGoogleSub(existing, sub, opts?.displayName)
+        }
+      }
+      return existing
+    }
+
+    const created = await this.upsertByEmail(em, superadmin)
+    if (sub) {
+      if (created.googleSub === sub) return created
+      if (created.googleSub && created.googleSub !== sub) {
+        throw new GoogleLinkConflictError()
+      }
+      return this.bindGoogleSub(created, sub, opts?.displayName)
+    }
+    return created
+  }
+
+  /**
+   * Link an existing account row (`accountId`) to `googleSub` idempotently.
+   * Refuses if `accountId` is missing or either side is already bound to another identity.
+   */
+  async linkGoogleSub(accountId: string, googleSub: string): Promise<Account> {
+    const sub = String(googleSub || '').trim()
+    if (!sub) throw new Error('googleSub is required')
+    const account = await this.getById(accountId)
+    if (!account) throw new AccountNotFoundError()
+    const bySub = await this.getByGoogleSub(sub)
+    if (bySub && bySub.id !== account.id) {
+      throw new GoogleLinkConflictError('Google identity is already linked to another account.')
+    }
+    if (account.googleSub === sub) return account
+    if (account.googleSub && account.googleSub !== sub) {
+      throw new GoogleLinkConflictError()
+    }
+    return this.bindGoogleSub(account, sub)
   }
 
   /** Update an account's billing state (plan, subscription status, Stripe and Square ids). */

@@ -31,6 +31,7 @@ import { StripeBilling } from './stripe.ts'
 import { SquareBilling, readPaymentRef, squareStatus, type SquareSubscription } from './square.ts'
 import { sendMagicLink } from './email.ts'
 import { extractHubIdentity, fetchHubUserInfo, finishHubSignIn, hubTarget, startHubSignIn } from './hub.ts'
+import { finishGoogleSignIn, resolveGoogleClient, startGoogleSignIn } from './google.ts'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -102,15 +103,29 @@ export async function handleAccountsRequest(request: Request, pathname: string, 
       sub: account.id,
       email: account.email,
       ...(account.hubSub ? { hubSub: account.hubSub, hubUserId: account.hubSub } : {}),
+      ...(account.googleSub ? { googleSub: account.googleSub } : {}),
       exp,
     })
     const secure = url.protocol === 'https:'
     return new Response(null, { status: 302, headers: { location: cfg.signInRedirect, 'set-cookie': sessionCookie(cfg, jwt, secure) } })
   }
 
+  // ---- Advertise enabled sign-in providers (no secrets exposed) ---------------
+  if (route === '/auth/providers' && method === 'GET') {
+    return json({
+      magicLink: true,
+      hub: !!hubTarget(cfg, d.env),
+      google: !!resolveGoogleClient(cfg, d.env),
+    })
+  }
+
   // ---- Sign in through the identity hub (only when the config names one) ------
   if (cfg.hub && route === '/auth/hub' && method === 'GET') return startHubSignIn(cfg, d.env, request)
   if (cfg.hub && route === '/signin/callback' && method === 'GET') return finishHubSignIn(cfg, b, d.env, store, request)
+
+  // ---- Sign in with Google (OIDC + PKCE + nonce; only when config.google set) -
+  if (cfg.google && route === '/auth/google' && method === 'GET') return startGoogleSignIn(cfg, d.env, request)
+  if (cfg.google && route === '/auth/google/callback' && method === 'GET') return finishGoogleSignIn(cfg, b, d.env, store, request)
 
   if (cfg.hub && route === '/auth/link-hub' && method === 'POST') {
     if (!b.jwtSecret) return json({ error: 'Auth not configured' }, 503)
@@ -175,18 +190,21 @@ export async function handleAccountsRequest(request: Request, pathname: string, 
     const account = session ? await store.getById(session.sub) : null
     if (!account) return json({ authenticated: false }, 401)
     const hubSub = account.hubSub || session?.hubSub || session?.hubUserId || null
+    const googleSub = account.googleSub || session?.googleSub || null
     const superadmin = isSuper(account.email)
     const tier = tierForPlan(account.plan, { superadmin })
     return json({
       authenticated: true,
       hubSub,
       hubUserId: hubSub,
+      googleSub,
       tier,
       account: {
         id: account.id,
         email: account.email,
         hubSub,
         hubUserId: hubSub,
+        googleSub,
         displayName: account.displayName,
         plan: account.plan,
         tier,
