@@ -40,12 +40,26 @@ No big-bang rewrite. Move one bounded family at a time while keeping `state_kv` 
    - Dual-write/reconcile `ss_ledger` against OpenTix `orders`/`tickets` during transition, then retire duplicate checkout code.
 
 3. **Wave 3 — Audience CRM, Talent Roster & Social Queue**
-   - Move `ss_subscribers`, `ss_talent_people`, `ss_venue_contacts`, and `ss_social` from full-blob JSON documents to indexed SQL tables so pagination, dedupe, and scheduled queries stop loading megabytes per tick.
+   - Adopt [`thedavidteter/social-engine`](https://github.com/thedavidteter/social-engine) (`v0.1.0`, `GET /api/contract` `0.1`, `/console?embed=console`) to replace `ss_subscribers` and `ss_social` JSON blobs via strangler-fig dual-write → cutover authenticated by `org_api_keys` `sk_live_` key or Cloudflare Service Binding.
+   - Move `ss_talent_people` and `ss_venue_contacts` from full-blob JSON documents to indexed SQL tables so pagination, dedupe, and scheduled queries stop loading megabytes per tick.
 
 4. **Wave 4 — Infrastructure Hygiene**
    - Split staging D1 from production D1 (`wrangler.toml`).
    - Wire Cloudflare for SaaS Custom Hostnames alongside `*.setandsignal.com`.
    - Retire dormant legacy `001`–`003` schema tables (`sessions`, `events`, `users`, `access_codes`, `session_tokens`, `participants`) once Waves 1–3 complete.
+
+---
+
+## 3. Standalone Ecosystem Bricks on `platform-core` v0.3.0
+
+All reusable bricks run independently OR embedded in Set & Signal via `GET /api/contract` (`0.1`) + `?embed=console` + `/_platform/*` fleet federation:
+
+| Brick / Repo | Version | Model | Role |
+|---|---|---|---|
+| `thedavidteter/social-engine` | `0.1.0` | contract (`0.1`) | Multi-tenant organic Meta publisher (zero ads, `facebook_album`, AES-GCM tokens) + double opt-in newsletter (Wave 3 target for `ss_subscribers` & `ss_social`) |
+| `thedavidteter/field-media` | `0.1.0` | contract (`0.1`) | Multi-tenant service booking, NOAA solar/twilight scheduling, travel math, credit ledger, 6-step paywalled delivery portal & unbranded MLS view |
+| `thedavidteter/scan-sdk` | `0.3.0` | vendored (`MANIFEST.sha256`) | Standalone AR room scanner + multi-scan wall-cell fusion (`fuseFloorMaps()`, `alignWallMaps()`) + Layout v1 / `hh.venue.pack/1` |
+| `thedavidteter/studio` (OpenStudio) | `0.2.0` | contract (`0.1`) | Standalone designer, `studio.template/2` blueprints, PSD/IDML/ORA/SVG layered exchange, Marketplace API, hand-drawn squiggle/corpse engine (`/?embed=console`) |
 
 ---
 
