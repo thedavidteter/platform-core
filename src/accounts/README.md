@@ -77,6 +77,9 @@ columns from `renderSquareUpgrade({ tablePrefix })`.
 | `GET /auth/verify?token=` | consumes the token, upserts the account, sets the cookie (carrying `hubSub` / `hubUserId` when already linked), 302 → `signInRedirect` |
 | `GET /auth/me` | `{authenticated, hubSub, hubUserId, tier, account:{id,email,hubSub,hubUserId,displayName,plan,tier,subscriptionStatus,superadmin}}` |
 | `POST /auth/logout` | clears the cookie |
+| `GET /auth/providers` | `{magicLink:true, hub:<bool>, google:<bool>}` — reports which sign-in buttons are configured (no secrets exposed) |
+| `GET /auth/google` | only with `config.google`: mints `state`, PKCE `S256` verifier, and OIDC `nonce` in a 10-minute httpOnly cookie on `routePrefix`, 302 → Google's authorize page (`openid email profile`; Photos Picker scope stays incremental) |
+| `GET /auth/google/callback` | only with `config.google`: checks `state`, exchanges the code at Google's token endpoint with PKCE, validates `iss`/`aud`/`exp`/`nonce`/`sub`/`email_verified`, links/upserts by `google_sub` or verified `email` (never overwrites a conflicting `google_sub`), sets the session cookie with `googleSub`, 302 → `signInRedirect`; failures land on `signInRedirect?signin=cancelled\|expired\|failed\|no-email\|conflict` |
 | `GET /auth/hub` | only with `config.hub`: registers with the identity hub (stateless), keeps state + PKCE verifier in a 10-minute httpOnly cookie on `routePrefix`, 302 → the hub's authorize page with `scope=signin` |
 | `GET /signin/callback` | only with `config.hub`: checks the state, trades the code at the hub's token endpoint, links an existing account by verified `user.email` or `hub_sub` (refusing conflicting links without overwriting `hub_sub`), sets the cookie with `hubSub`/`hubUserId`, 302 → `signInRedirect`; failures land on `signInRedirect?signin=cancelled\|expired\|failed\|no-email\|conflict` |
 | `POST /auth/link-hub` | only with `config.hub`: authenticated session + hub OAuth `ssi_...` bearer/body token → verifies `{user}` via `/api/v1/_oauth/userinfo`, checks verified email match (403 on mismatch), links `hub_sub` idempotently (409 on conflict), refreshes session cookie |
@@ -115,7 +118,7 @@ Names only: table prefix, cookie name, route prefix, KV prefix, env key names
 Stripe Price id, the three billing return paths, sender/brand for the email, the
 post-sign-in redirect, session and magic-link lifetimes, and an optional identity `hub`
 (`clientName`, `defaultOrigin`, the env var for its origin and for a service binding to it,
-plus optional `fallbackBindingEnvNames`) that adds "sign in with the hub" beside the magic link (`hub.ts`).
+plus optional `fallbackBindingEnvNames`) that adds "sign in with the hub" beside the magic link (`hub.ts`), and an optional `google` block (`google.ts`, default env vars `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` with automatic fallback to `GOOGLE_ADS_CLIENT_ID` / `GOOGLE_ADS_CLIENT_SECRET`; authorized redirect URI `https://<origin><routePrefix>/auth/google/callback`; existing tables add `google_sub` via `renderGoogleUpgrade({ tablePrefix })`).
 
 ## What is deliberately NOT configurable
 

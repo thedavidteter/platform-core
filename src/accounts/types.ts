@@ -142,6 +142,30 @@ export interface AccountsConfig<L = unknown, P extends string = string> {
     /** Optional fallback binding env names (checked after `bindingEnvName` when `HUB` is absent). */
     fallbackBindingEnvNames?: readonly string[]
   }
+  /**
+   * Sign in with Google (OIDC + PKCE + nonce) beside the magic link and hub SSO.
+   * Absent = off. Reuses `GOOGLE_ADS_CLIENT_ID` / `GOOGLE_ADS_CLIENT_SECRET` as
+   * automatic fallbacks when `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are unset.
+   * See `google.ts`.
+   */
+  google?: GoogleSignInOptions
+}
+
+export interface GoogleSignInOptions {
+  /** Env var holding Google OAuth Client ID. Default `GOOGLE_CLIENT_ID`. */
+  clientIdEnvName?: string
+  /** Env var holding Google OAuth Client Secret. Default `GOOGLE_CLIENT_SECRET`. */
+  clientSecretEnvName?: string
+  /** Fallback client id env vars checked in order. Default `['GOOGLE_ADS_CLIENT_ID']`. */
+  fallbackClientIdEnvNames?: readonly string[]
+  /** Fallback client secret env vars checked in order. Default `['GOOGLE_ADS_CLIENT_SECRET']`. */
+  fallbackClientSecretEnvNames?: readonly string[]
+  /** OIDC scope. Default `'openid email profile'`. Keep Photos Picker scope incremental. */
+  scope?: string
+  /** Optional explicit callback URL override. Default `${origin}${routePrefix}/auth/google/callback`. */
+  redirectUri?: string
+  /** OAuth prompt parameter. Default `'select_account'`. */
+  prompt?: string
 }
 
 export const DEFAULT_ENV_NAMES: EnvNames = {
@@ -206,6 +230,7 @@ export interface SessionPayload {
   email: string
   hubSub?: string
   hubUserId?: string
+  googleSub?: string
   iat?: number
   exp: number
 }
@@ -215,6 +240,7 @@ export interface Account {
   email: string
   hubSub?: string
   hubUserId?: string
+  googleSub?: string
   displayName?: string
   plan: string
   subscriptionStatus?: string

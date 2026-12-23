@@ -31,27 +31,38 @@ import {
   fetchHubUserInfo, finishHubSignIn, hubStateCookie, hubTarget, parseHubStateCookie, registerHubClient,
   resolveHubTarget, startHubSignIn, type HubUser, type NormalizedHubIdentity,
 } from './hub.ts'
-import { AccountNotFoundError, AccountsStore, HubLinkConflictError, UnverifiedEmailError } from './store.ts'
+import {
+  DEFAULT_GOOGLE_SCOPE, GOOGLE_AUTH_URL, GOOGLE_STATE_TTL_SEC, GOOGLE_TOKEN_URL,
+  buildGoogleAuthorizeUrl, exchangeGoogleCode, finishGoogleSignIn, googleCallbackUrl,
+  googleStateCookie, parseGoogleIdTokenClaims, parseGoogleStateCookie, resolveGoogleClient,
+  startGoogleSignIn, verifyGoogleIdTokenClaims,
+  type GoogleCallbackOptions, type GoogleClaimCheck, type GoogleIdTokenClaims,
+  type NormalizedGoogleIdentity, type ResolvedGoogleClient,
+} from './google.ts'
+import { AccountNotFoundError, AccountsStore, GoogleLinkConflictError, HubLinkConflictError, UnverifiedEmailError } from './store.ts'
 import { StripeBilling } from './stripe.ts'
 import { SquareBilling } from './square.ts'
 import { sendMagicLink } from './email.ts'
 import { handleAccountsRequest } from './routes.ts'
-import { renderHubUpgrade, renderSchema, renderSquareUpgrade } from './schema.ts'
+import { renderGoogleUpgrade, renderHubUpgrade, renderSchema, renderSquareUpgrade } from './schema.ts'
 
 export type {
-  Account, AccountEntitlement, AccountsConfig, Bindings, BillingPatch, EmailSender, EnvNames, HubEntitlementResult,
-  HubFetcher, HubPlanClaim, HubPlanFeature, HubTarget, HubTargetOptions, OperatorContext, PlanDef, PlansConfig,
-  ResolvedConfig, SessionPayload, StripeWebhookEvent, WebhookHooks,
+  Account, AccountEntitlement, AccountsConfig, Bindings, BillingPatch, EmailSender, EnvNames, GoogleSignInOptions,
+  HubEntitlementResult, HubFetcher, HubPlanClaim, HubPlanFeature, HubTarget, HubTargetOptions, OperatorContext,
+  PlanDef, PlansConfig, ResolvedConfig, SessionPayload, StripeWebhookEvent, WebhookHooks,
 } from './types.ts'
 export type { EcosystemTier } from './plans.ts'
 export type { HubUser, NormalizedHubIdentity } from './hub.ts'
+export type {
+  GoogleCallbackOptions, GoogleClaimCheck, GoogleIdTokenClaims, NormalizedGoogleIdentity, ResolvedGoogleClient,
+} from './google.ts'
 export { DEFAULT_ENV_NAMES } from './types.ts'
-export { AccountsStore, HubLinkConflictError, UnverifiedEmailError, AccountNotFoundError } from './store.ts'
+export { AccountsStore, HubLinkConflictError, GoogleLinkConflictError, UnverifiedEmailError, AccountNotFoundError } from './store.ts'
 export { StripeBilling } from './stripe.ts'
 export type { BillingUrls, StripeCheckoutResult } from './stripe.ts'
 export { SquareBilling, squareStatus, paymentRef, readPaymentRef } from './square.ts'
 export type { SquareCard, SquareSubscription, SquareWebhookEvent } from './square.ts'
-export { renderSchema, renderSquareUpgrade, renderHubUpgrade } from './schema.ts'
+export { renderSchema, renderSquareUpgrade, renderHubUpgrade, renderGoogleUpgrade } from './schema.ts'
 export type { SchemaOptions } from './schema.ts'
 export {
   AUTH_MIN_IAT_KEY, DEFAULT_SESSION_TTL_SEC, signSession, verifySession, timingSafeEqual, bearerToken, b64url, b64urlToBytes,
@@ -65,6 +76,12 @@ export {
   registerHubClient, buildHubAuthorizeUrl, exchangeHubCode, fetchHubUserInfo, extractHubIdentity,
   startHubSignIn, finishHubSignIn,
 } from './hub.ts'
+export {
+  DEFAULT_GOOGLE_SCOPE, GOOGLE_AUTH_URL, GOOGLE_STATE_TTL_SEC, GOOGLE_TOKEN_URL,
+  resolveGoogleClient, googleCallbackUrl, googleStateCookie, parseGoogleStateCookie,
+  buildGoogleAuthorizeUrl, parseGoogleIdTokenClaims, verifyGoogleIdTokenClaims,
+  exchangeGoogleCode, startGoogleSignIn, finishGoogleSignIn,
+} from './google.ts'
 
 export interface Accounts<L, P extends string> {
   config: ResolvedConfig<L, P>
