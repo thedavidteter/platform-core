@@ -1,7 +1,7 @@
 # Canonical Workspace Map — Hounds & Houses + Set & Signal
 
 **Root folder:** `/Users/thedavidteter/Documents/S&S Antigravity/`  
-**Updated:** 2026-12-23
+**Updated:** 2026-12-24
 
 Every active Hounds & Houses, Set & Signal, and shared-core repo lives side by side in this single workspace so edits never land in the wrong copy and shared cores are always updated **upstream first**.
 
@@ -11,7 +11,7 @@ Every active Hounds & Houses, Set & Signal, and shared-core repo lives side by s
 
 | Folder | Repo | Version / Role | How Consumers Sync |
 | --- | --- | --- | --- |
-| `platform-core/` | `thedavidteter/platform-core` | `0.5.0` — Accounts, Hub SSO, orgs, API keys, vault, webhooks, federation, checkout (`src/checkout/`) | `node ../platform-core/scripts/build.mjs --out src/platform-core` |
+| `platform-core/` | `thedavidteter/platform-core` | `0.7.0` — Accounts, Hub SSO, orgs, API keys, vault, webhooks, federation, checkout (`src/checkout/`), SEO/OG (`src/seo/`), Help (`src/help/`), UI resilience (`src/ui/`), OG PNGs (`og-cards/`) | `node ../platform-core/scripts/build.mjs [--ts] --out <dest>` |
 | `growth-core/` | `thedavidteter/growth-core` | `0.1.0` — Strategy compiler, beyond-CTR outcome metrics, weekly sellout retro | Vendored via `growth-core/scripts/vendor.mjs` |
 | `scan-sdk/` | `thedavidteter/scan-sdk` | `0.3.0` — Zero-dep AR room scanner, multi-scan wall-cell fusion, venue seating SDK | `scan-sdk/scripts/vendor.sh <target>` + `MANIFEST.sha256` |
 
