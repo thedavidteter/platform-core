@@ -1,4 +1,4 @@
-export const PLATFORM_CORE_VERSION = '0.5.0'
+export const PLATFORM_CORE_VERSION = '0.6.0'
 
 export * from './accounts/index.ts'
 export * from './org/org.ts'

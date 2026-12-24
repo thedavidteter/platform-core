@@ -16,7 +16,8 @@
  */
 import type {
   Account, AccountEntitlement, AccountsConfig, Bindings, HubEntitlementResult, HubFetcher, HubPlanClaim,
-  HubPlanFeature, HubTarget, HubTargetOptions, OperatorContext, PlanDef, ResolvedConfig, SessionPayload, WebhookHooks,
+  HubPlanFeature, HubSignInIdentity, HubTarget, HubTargetOptions, OperatorContext, PlanDef, ResolvedConfig,
+  SessionPayload, WebhookHooks,
 } from './types.ts'
 import {
   AUTH_MIN_IAT_KEY, DEFAULT_SESSION_TTL_SEC, bearerToken, clearCookie, consumeMagicToken, currentSession, devLinkAllowed,
@@ -28,8 +29,9 @@ import { TIERS, cleanHubPlan, hubFeatureAllowed, isSuperadminEmail, limitsFor, t
 import { checkHubEntitlement, resolveAccountEntitlement } from './entitlement.ts'
 import {
   DEFAULT_HUB_ORIGIN, HUB_STATE_TTL_SEC, buildHubAuthorizeUrl, exchangeHubCode, extractHubIdentity,
-  fetchHubUserInfo, finishHubSignIn, hubStateCookie, hubTarget, parseHubStateCookie, registerHubClient,
-  resolveHubTarget, startHubSignIn, type HubUser, type NormalizedHubIdentity,
+  fetchHubUserInfo, finishHubSignIn, finishStatelessHubSignIn, hubStateCookie, hubTarget, parseHubStateCookie,
+  registerHubClient, resolveHubTarget, startHubSignIn, startStatelessHubSignIn, verifyStatelessHubSession,
+  type HubUser, type NormalizedHubIdentity, type StatelessHubOptions,
 } from './hub.ts'
 import {
   DEFAULT_GOOGLE_SCOPE, GOOGLE_AUTH_URL, GOOGLE_STATE_TTL_SEC, GOOGLE_TOKEN_URL,
@@ -48,11 +50,11 @@ import { renderGoogleUpgrade, renderHubUpgrade, renderSchema, renderSquareUpgrad
 
 export type {
   Account, AccountEntitlement, AccountsConfig, Bindings, BillingPatch, EmailSender, EnvNames, GoogleSignInOptions,
-  HubEntitlementResult, HubFetcher, HubPlanClaim, HubPlanFeature, HubTarget, HubTargetOptions, OperatorContext,
-  PlanDef, PlansConfig, ResolvedConfig, SessionPayload, StripeWebhookEvent, WebhookHooks,
+  HubEntitlementResult, HubFetcher, HubPlanClaim, HubPlanFeature, HubSignInIdentity, HubTarget, HubTargetOptions,
+  OperatorContext, PlanDef, PlansConfig, ResolvedConfig, SessionPayload, StripeWebhookEvent, WebhookHooks,
 } from './types.ts'
 export type { EcosystemTier } from './plans.ts'
-export type { HubUser, NormalizedHubIdentity } from './hub.ts'
+export type { HubUser, NormalizedHubIdentity, StatelessHubOptions } from './hub.ts'
 export type {
   GoogleCallbackOptions, GoogleClaimCheck, GoogleIdTokenClaims, NormalizedGoogleIdentity, ResolvedGoogleClient,
 } from './google.ts'
@@ -74,7 +76,7 @@ export { checkHubEntitlement, resolveAccountEntitlement } from './entitlement.ts
 export {
   DEFAULT_HUB_ORIGIN, HUB_STATE_TTL_SEC, resolveHubTarget, hubTarget, hubStateCookie, parseHubStateCookie,
   registerHubClient, buildHubAuthorizeUrl, exchangeHubCode, fetchHubUserInfo, extractHubIdentity,
-  startHubSignIn, finishHubSignIn,
+  startHubSignIn, finishHubSignIn, startStatelessHubSignIn, finishStatelessHubSignIn, verifyStatelessHubSession,
 } from './hub.ts'
 export {
   DEFAULT_GOOGLE_SCOPE, GOOGLE_AUTH_URL, GOOGLE_STATE_TTL_SEC, GOOGLE_TOKEN_URL,
@@ -205,7 +207,8 @@ export function createAccounts<L, P extends string>(config: AccountsConfig<L, P>
       checkHubEntitlement(bindingTarget(env, opts?.requireBinding), token, feature, opts),
     entitlementFor: async (request, env, feature) => {
       const x = b(env)
-      if (isAdminAuthorized(request, x)) {
+      const tok = bearerToken(request)
+      if (x.adminToken && timingSafeEqual(tok, x.adminToken)) {
         return resolveAccountEntitlement({
           plans: cfg.plans,
           account: { plan: cfg.plans.paidPlan },
@@ -213,13 +216,25 @@ export function createAccounts<L, P extends string>(config: AccountsConfig<L, P>
           feature,
         })
       }
+      const rawSessionToken = readSessionToken(cfg, request)
       const session = await currentSession(cfg, x, request)
+      if (!session && !rawSessionToken && isAdminAuthorized(request, x)) {
+        return resolveAccountEntitlement({
+          plans: cfg.plans,
+          account: { plan: cfg.plans.paidPlan },
+          superadmin: true,
+          feature,
+        })
+      }
       let account: Account | null = null
       if (session && x.db) {
         try { account = await store(env).getById(session.sub) } catch { account = null }
       }
-      const superadmin = session ? isSuper(account?.email || session.email, x.superadminEmailsExtra) : false
-      const tok = bearerToken(request)
+      const roleLower = typeof session?.hubRole === 'string' ? session.hubRole.trim().toLowerCase() : ''
+      const restrictedHubRole = !!roleLower && !['operator', 'exec', 'admin', 'owner'].includes(roleLower)
+      const superadmin = session && !restrictedHubRole
+        ? isSuper(account?.email || session.email, x.superadminEmailsExtra)
+        : false
       const hubResult = feature && tok ? await checkHubEntitlement(bindingTarget(env, true), tok, feature, {
         hubSub: account?.hubSub ?? session?.hubSub ?? session?.hubUserId ?? null,
       }) : null
@@ -235,7 +250,11 @@ export function createAccounts<L, P extends string>(config: AccountsConfig<L, P>
 
     operatorContext: async (request, env) => {
       const x = b(env)
-      if (isAdminAuthorized(request, x)) return { superadmin: true, accountId: null, hubSub: null, hubUserId: null }
+      const tok = bearerToken(request)
+      if (x.adminToken && timingSafeEqual(tok, x.adminToken)) {
+        return { superadmin: true, accountId: null, hubSub: null, hubUserId: null }
+      }
+      const rawSessionToken = readSessionToken(cfg, request)
       const session = await currentSession(cfg, x, request)
       // A superadmin email is a platform superadmin too, authenticated by its
       // session rather than the admin token.
@@ -247,12 +266,17 @@ export function createAccounts<L, P extends string>(config: AccountsConfig<L, P>
             hubId = acct?.hubSub ?? acct?.hubUserId ?? null
           } catch { /* best-effort */ }
         }
+        const roleLower = typeof session.hubRole === 'string' ? session.hubRole.trim().toLowerCase() : ''
+        const restrictedHubRole = !!roleLower && !['operator', 'exec', 'admin', 'owner'].includes(roleLower)
         return {
-          superadmin: isSuper(session.email, x.superadminEmailsExtra),
+          superadmin: !restrictedHubRole && isSuper(session.email, x.superadminEmailsExtra),
           accountId: session.sub,
           hubSub: hubId,
           hubUserId: hubId,
         }
+      }
+      if (!rawSessionToken && isAdminAuthorized(request, x)) {
+        return { superadmin: true, accountId: null, hubSub: null, hubUserId: null }
       }
       return null
     },

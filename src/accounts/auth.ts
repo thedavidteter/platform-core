@@ -119,8 +119,9 @@ export function openModeAllowed(b: Pick<Bindings, 'environment' | 'adminToken'>)
  * mode where that is allowed.
  */
 export function isAdminAuthorized(request: Request, b: Pick<Bindings, 'environment' | 'adminToken'>): boolean {
-  if (!b.adminToken) return openModeAllowed(b)
-  return timingSafeEqual(bearerToken(request), b.adminToken)
+  if (b.adminToken) return timingSafeEqual(bearerToken(request), b.adminToken)
+  if (!openModeAllowed(b)) return false
+  return !bearerToken(request)
 }
 
 // ---- JWT session ----------------------------------------------------------
