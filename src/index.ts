@@ -1,3 +1,5 @@
+export const PLATFORM_CORE_VERSION = '0.4.0'
+
 export * from './accounts/index.ts'
 export * from './org/org.ts'
 export * from './connect/connect.ts'
@@ -7,3 +9,4 @@ export * from './federation/platform-contract.ts'
 export * from './passkeys/webauthn.ts'
 export * from './access/access-codes.ts'
 export * from './oauth/oauth-server.ts'
+export * from './vault/vault.ts'
