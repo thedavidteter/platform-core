@@ -53,7 +53,7 @@ function walkFiles(dir, base = dir, acc = []) {
 function renderTsFiles() {
   const out = new Map()
   for (const rel of walkFiles(SRC_DIR)) {
-    if (!rel.endsWith('.ts') && !rel.endsWith('.md')) continue
+    if (!rel.endsWith('.ts') && !rel.endsWith('.md') && !rel.endsWith('.js')) continue
     out.set(rel, readFileSync(join(SRC_DIR, rel), 'utf8'))
   }
   out.set(STAMP_NAME, `${PKG.version}\n`)
@@ -104,6 +104,9 @@ function renderJsFiles() {
       getCurrentDirectory: () => ROOT,
       getNewLine: () => '\n',
     }))
+  }
+  for (const rel of walkFiles(SRC_DIR)) {
+    if (rel.endsWith('.js')) out.set(rel, readFileSync(join(SRC_DIR, rel), 'utf8'))
   }
   out.set(STAMP_NAME, `${PKG.version}\n`)
   return new Map([...out.entries()].sort((a, b) => a[0].localeCompare(b[0])))
