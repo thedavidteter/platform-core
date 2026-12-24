@@ -114,8 +114,8 @@ function createMockD1() {
   }
 }
 
-test('PLATFORM_CORE_VERSION is 0.7.0', () => {
-  assert.equal(PLATFORM_CORE_VERSION, '0.7.0')
+test('PLATFORM_CORE_VERSION is 0.8.0', () => {
+  assert.equal(PLATFORM_CORE_VERSION, '0.8.0')
 })
 
 test('origin-tags format, truncate safely within Square 500-char limit, and parse back', () => {
