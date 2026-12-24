@@ -1,4 +1,4 @@
-export const PLATFORM_CORE_VERSION = '0.8.0'
+export const PLATFORM_CORE_VERSION = '0.9.0'
 
 export * from './accounts/index.ts'
 export * from './org/org.ts'
@@ -15,3 +15,4 @@ export * from './checkout/index.ts'
 export * from './seo/index.ts'
 export * from './help/index.ts'
 export * from './ui/index.ts'
+export * from './mark-place/index.ts'

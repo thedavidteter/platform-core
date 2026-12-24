@@ -2,7 +2,7 @@
 
 Zero-dependency **MIT** shared platform seam for Cloudflare Workers across all 17 Set & Signal surfaces (`setandsignal`, `comms-engine`, `talent-crm`, `ticketing` / OpenTix, `studio`, `photobooth` / Together Please, `song-appeal`, `LiveCC` / Set & Signal Toolbox, `run-of-show`, `logistics`, `box-office`, `partners`, `dmx-god`, `QR-Gen` / QR Studio, `darkroom`, `social-engine`, and `field-media`).
 
-## Modules (`v0.8.0`)
+## Modules (`v0.9.0`)
 
 | Module | Export | Purpose |
 |---|---|---|
@@ -21,6 +21,7 @@ Zero-dependency **MIT** shared platform seam for Cloudflare Workers across all 1
 | `src/seo/` | `./seo` | Zero-dep `robots.txt` + `sitemap.xml` (`textResponse` with `nosniff`), canonical/OG/Twitter/JSON-LD (`SoftwareApplication`, `FAQPage`) `<head>` builders, Studio-aligned `1200x630` OG card SVG generator (`buildOgCardSvg`) |
 | `src/help/` | `./help` | Accessible `/help` quickstart + `<details>` FAQ + ecosystem connection flow page (`renderHelpPageHtml`) and standardized support footer (`renderSupportFooterHtml` with `hubAttribution: 'full' \| 'subtle' \| 'none'`) |
 | `src/ui/` | `./ui` | Shared UI resilience CSS (`UI_RESILIENCE_CSS`), determinate/indeterminate progress bar + `role="alert"` Retry/Support + 3-step FTU HTML helpers, and zero-`innerHTML` browser runtime (`ss-ui.js` / `SS_UI_JS`) |
+| `src/mark-place/` | `./mark-place` | Zero-dep smart adaptive watermark placement & WCAG 7:1 contrast engine (`mark-place.ts`), pure ES module twin (`mark-place-esm.js`), and strict-CSP browser Canvas runtime (`ss-mark-place.js` / `window.SSMarkPlace`) |
 
 See [docs/UI_SEO_HELP.md](docs/UI_SEO_HELP.md) for the v0.7.0 rollout guide, OG card PNG workflow, and ecosystem naming conventions, and [docs/ECOSYSTEM_ROADMAP.md](docs/ECOSYSTEM_ROADMAP.md) for the storage audit.
 
@@ -38,7 +39,7 @@ node scripts/build.mjs --out ../song-appeal/src/platform-core
 node scripts/build.mjs --check --out ../song-appeal/src/platform-core
 ```
 
-Both `--ts` and JS modes copy `ui/ss-ui.js` and `checkout/embed/ss-checkout.js` verbatim alongside `PLATFORM_CORE_VERSION`.
+Both `--ts` and JS modes copy `ui/ss-ui.js`, `checkout/embed/ss-checkout.js`, `mark-place/mark-place-esm.js`, and `mark-place/ss-mark-place.js` verbatim alongside `PLATFORM_CORE_VERSION`.
 
 ## Studio-Backed OG PNG Cards (`og-cards/`)
 
