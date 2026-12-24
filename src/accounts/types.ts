@@ -141,6 +141,15 @@ export interface AccountsConfig<L = unknown, P extends string = string> {
     bindingEnvName?: string
     /** Optional fallback binding env names (checked after `bindingEnvName` when `HUB` is absent). */
     fallbackBindingEnvNames?: readonly string[]
+    /**
+     * Optional hook run during Hub sign-in callback after the local account is upserted.
+     * May provision/link an org and override the `hubOrgSlug` / `hubRole` claims stamped into the session JWT.
+     */
+    onHubSignIn?: (ctx: {
+      account: Account
+      identity: HubSignInIdentity
+      env: object
+    }) => Promise<{ orgSlug?: string | null; hubRole?: string | null } | void>
   }
   /**
    * Sign in with Google (OIDC + PKCE + nonce) beside the magic link and hub SSO.
@@ -225,11 +234,30 @@ export interface Bindings {
   squareWebhookUrl?: string
 }
 
+export interface HubSignInIdentity {
+  hubSub: string | null
+  hubUserId: string | null
+  email: string | null
+  emailVerified: boolean
+  kind: string
+  name: string | null
+  role: string | null
+  scope: string | null
+  site: string | null
+  orgSlug: string | null
+  orgName: string | null
+  hubRoomSlug: string | null
+  hubTier: string | null
+  hubRole: string | null
+}
+
 export interface SessionPayload {
   sub: string
   email: string
   hubSub?: string
   hubUserId?: string
+  hubOrgSlug?: string
+  hubRole?: string
   googleSub?: string
   iat?: number
   exp: number

@@ -16,8 +16,11 @@
  * same name and return address always give the same client id), so it is
  * repeated on every start rather than cached.
  */
-import type { Bindings, HubFetcher, HubTarget, HubTargetOptions, ResolvedConfig } from './types.ts'
-import { b64url, readCookie, sessionCookie, signSession, timingSafeEqual } from './auth.ts'
+import type { Bindings, HubFetcher, HubSignInIdentity, HubTarget, HubTargetOptions, ResolvedConfig, SessionPayload } from './types.ts'
+import {
+  DEFAULT_SESSION_TTL_SEC, b64url, formatSessionCookie, readCookie,
+  sessionCookie, signSession, timingSafeEqual, verifySessionRequest,
+} from './auth.ts'
 import { isSuperadminEmail } from './plans.ts'
 import { HubLinkConflictError, type AccountsStore } from './store.ts'
 
@@ -36,19 +39,41 @@ export interface HubUser {
   role?: string
   scope?: string
   site?: string
-  plan?: unknown
+  orgSlug?: string
+  org_slug?: string
+  orgName?: string
+  org_name?: string
+  hubRoomSlug?: string
+  hub_room_slug?: string
+  plan?: {
+    room?: string
+    tier?: string
+    onPlan?: boolean
+    features?: unknown
+  } | unknown
 }
 
-export interface NormalizedHubIdentity {
-  hubSub: string | null
-  hubUserId: string | null
-  email: string | null
-  emailVerified: boolean
-  kind: string
-  name: string | null
-  role: string | null
-  scope: string | null
-  site: string | null
+export type NormalizedHubIdentity = HubSignInIdentity
+
+export interface StatelessHubOptions {
+  clientName: string
+  cookieName?: string
+  stateCookieName?: string
+  callbackPath?: string
+  signInRedirect?: string
+  sessionTtlSec?: number
+  jwtSecretEnvName?: string
+  defaultOrigin?: string
+  originEnvName?: string
+  bindingEnvName?: string
+  fallbackBindingEnvNames?: readonly string[]
+}
+
+const HUB_ORG_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
+
+function cleanHubOrgSlug(raw: unknown): string | null {
+  const s = String(raw ?? '').trim().toLowerCase()
+  return HUB_ORG_SLUG_RE.test(s) ? s : null
 }
 
 function stateCookieName(cfg: ResolvedConfig<any, any>): string {
@@ -206,6 +231,27 @@ export function extractHubIdentity(user: HubUser | null | undefined): Normalized
   const rawEmail = String(user?.email || '').trim().toLowerCase()
   const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(rawEmail) && rawEmail.length <= 200
   const emailVerified = user?.kind === 'email' && user?.email_verified !== false && emailValid
+  const planObj = user?.plan && typeof user.plan === 'object' ? (user.plan as Record<string, unknown>) : null
+  const planRoom = planObj && typeof planObj.room === 'string'
+    ? (planObj.room === '' ? 'setandsignal' : planObj.room)
+    : undefined
+  const orgSlug =
+    cleanHubOrgSlug(user?.orgSlug ?? user?.org_slug) ||
+    cleanHubOrgSlug(user?.hubRoomSlug ?? user?.hub_room_slug) ||
+    cleanHubOrgSlug(planRoom) ||
+    null
+  const hubRoomSlug =
+    cleanHubOrgSlug(user?.hubRoomSlug ?? user?.hub_room_slug) ||
+    cleanHubOrgSlug(planRoom) ||
+    orgSlug
+  const rawOrgName = typeof (user?.orgName ?? user?.org_name) === 'string'
+    ? String(user?.orgName ?? user?.org_name).trim()
+    : ''
+  const orgName = rawOrgName || null
+  const rawTier = planObj && typeof planObj.tier === 'string' ? planObj.tier.trim().toLowerCase() : ''
+  const hubTier = rawTier || null
+  const role = typeof user?.role === 'string' && user.role.trim() ? user.role.trim() : null
+  const hubRole = role ? role.toLowerCase() : null
   return {
     hubSub,
     hubUserId: hubSub,
@@ -213,9 +259,14 @@ export function extractHubIdentity(user: HubUser | null | undefined): Normalized
     emailVerified,
     kind: String(user?.kind || ''),
     name: typeof user?.name === 'string' && user.name.trim() ? user.name.trim() : null,
-    role: typeof user?.role === 'string' && user.role.trim() ? user.role.trim() : null,
+    role,
     scope: typeof user?.scope === 'string' && user.scope.trim() ? user.scope.trim() : null,
     site: typeof user?.site === 'string' && user.site.trim() ? user.site.trim() : null,
+    orgSlug,
+    orgName,
+    hubRoomSlug,
+    hubTier,
+    hubRole,
   }
 }
 
@@ -286,16 +337,168 @@ export async function finishHubSignIn(
     if (err instanceof HubLinkConflictError) return back('conflict')
     return back('failed')
   }
+  let hookResult: { orgSlug?: string | null; hubRole?: string | null } | void = undefined
+  if (cfg.hub?.onHubSignIn) {
+    try {
+      hookResult = await cfg.hub.onHubSignIn({ account, identity: id, env })
+    } catch {
+      return back('failed')
+    }
+  }
+  const hubOrgSlug = cleanHubOrgSlug(hookResult?.orgSlug) || id.orgSlug || id.hubRoomSlug || undefined
+  const hubRole = (typeof hookResult?.hubRole === 'string' && hookResult.hubRole.trim()
+    ? hookResult.hubRole.trim().toLowerCase()
+    : id.hubRole) || undefined
   const hubId = account.hubSub || id.hubSub || undefined
   const exp = Math.floor(Date.now() / 1000) + cfg.sessionTtlSec
   const jwt = await signSession(b.jwtSecret, {
     sub: account.id,
     email: account.email,
     ...(hubId ? { hubSub: hubId, hubUserId: hubId } : {}),
+    ...(hubOrgSlug ? { hubOrgSlug } : {}),
+    ...(hubRole ? { hubRole } : {}),
     exp,
   })
   const headers = new Headers({ location: cfg.signInRedirect })
   headers.append('set-cookie', sessionCookie(cfg, jwt, secure))
   headers.append('set-cookie', clear)
   return new Response(null, { status: 302, headers })
+}
+
+function statelessStateCookieName(opts: StatelessHubOptions): string {
+  return opts.stateCookieName || `${opts.cookieName || 'ss_hub_session'}_hub`
+}
+
+/**
+ * Stateless Hub SSO start (`GET /auth/hub`) for D1-light / KV-less Workers.
+ * Stores PKCE verifier + state + clientId in an `HttpOnly; SameSite=Lax` cookie.
+ */
+export async function startStatelessHubSignIn(
+  request: Request,
+  env: object,
+  opts: StatelessHubOptions,
+): Promise<Response> {
+  const target = resolveHubTarget(env, {
+    defaultOrigin: opts.defaultOrigin || DEFAULT_HUB_ORIGIN,
+    originEnvName: opts.originEnvName,
+    bindingEnvName: opts.bindingEnvName,
+    fallbackBindingEnvNames: opts.fallbackBindingEnvNames,
+  })
+  if (!target) return plain('Sign-in through the hub is not set up here.', 404)
+  const url = new URL(request.url)
+  const callbackPath = opts.callbackPath || '/signin/callback'
+  const redirectUri = url.origin + callbackPath
+  const clientId = await registerHubClient(target, { clientName: opts.clientName, redirectUri })
+  if (!clientId) return plain('Could not reach the sign-in hub. Try again later.', 502)
+
+  const state = randomToken()
+  const verifier = randomToken()
+  const authorizeUrl = await buildHubAuthorizeUrl(target, {
+    clientId,
+    redirectUri,
+    state,
+    verifier,
+    scope: 'signin',
+  })
+  const secure = url.protocol === 'https:'
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: authorizeUrl,
+      'set-cookie': hubStateCookie(statelessStateCookieName(opts), `${state}.${verifier}.${clientId}`, secure, HUB_STATE_TTL_SEC, '/'),
+    },
+  })
+}
+
+/**
+ * Stateless Hub SSO callback (`GET /signin/callback`) for D1-light / KV-less Workers.
+ * Fails closed (`503`) if `JWT_SECRET` is missing; otherwise mints an HS256 JWT cookie
+ * carrying `sub`, `email`, `hubSub`, `hubOrgSlug`, and `hubRole`.
+ */
+export async function finishStatelessHubSignIn(
+  request: Request,
+  env: object,
+  opts: StatelessHubOptions,
+): Promise<Response> {
+  const target = resolveHubTarget(env, {
+    defaultOrigin: opts.defaultOrigin || DEFAULT_HUB_ORIGIN,
+    originEnvName: opts.originEnvName,
+    bindingEnvName: opts.bindingEnvName,
+    fallbackBindingEnvNames: opts.fallbackBindingEnvNames,
+  })
+  if (!target) return plain('Sign-in through the hub is not set up here.', 404)
+  const secretRaw = readEnv(env, opts.jwtSecretEnvName || 'JWT_SECRET')
+  const jwtSecret = typeof secretRaw === 'string' ? secretRaw.trim() : ''
+  if (!jwtSecret) return plain('Sign-in is not configured on this deployment.', 503)
+
+  const url = new URL(request.url)
+  const secure = url.protocol === 'https:'
+  const stateCookieId = statelessStateCookieName(opts)
+  const clear = hubStateCookie(stateCookieId, '', secure, 0, '/')
+  const redirectTarget = opts.signInRedirect || '/'
+  const back = (reason: string) => {
+    const to = redirectTarget + (redirectTarget.includes('?') ? '&' : '?') + 'signin=' + reason
+    return new Response(null, { status: 302, headers: { location: to, 'set-cookie': clear } })
+  }
+  if (url.searchParams.get('error')) return back('cancelled')
+
+  const { state, verifier, clientId } = parseHubStateCookie(request, stateCookieId)
+  const given = url.searchParams.get('state') || ''
+  const code = url.searchParams.get('code') || ''
+  if (!state || !verifier || !clientId || !code || !timingSafeEqual(given, state)) return back('expired')
+
+  const callbackPath = opts.callbackPath || '/signin/callback'
+  const user = await exchangeHubCode(target, {
+    code,
+    clientId,
+    redirectUri: url.origin + callbackPath,
+    verifier,
+  })
+  if (!user) return back('failed')
+
+  const id = extractHubIdentity(user)
+  if (!id.emailVerified || !id.email) return back('no-email')
+
+  const ttl = opts.sessionTtlSec ?? DEFAULT_SESSION_TTL_SEC
+  const exp = Math.floor(Date.now() / 1000) + ttl
+  const hubOrgSlug = id.orgSlug || id.hubRoomSlug || undefined
+  const sub = id.hubSub || `email:${id.email}`
+  const jwt = await signSession(jwtSecret, {
+    sub,
+    email: id.email,
+    ...(id.hubSub ? { hubSub: id.hubSub, hubUserId: id.hubSub } : {}),
+    ...(hubOrgSlug ? { hubOrgSlug } : {}),
+    ...(id.hubRole ? { hubRole: id.hubRole } : {}),
+    exp,
+  })
+  const headers = new Headers({ location: redirectTarget })
+  headers.append(
+    'set-cookie',
+    formatSessionCookie({
+      cookieName: opts.cookieName || 'ss_hub_session',
+      token: jwt,
+      secure,
+      maxAgeSec: ttl,
+    }),
+  )
+  headers.append('set-cookie', clear)
+  return new Response(null, { status: 302, headers })
+}
+
+/** Verify a stateless Hub session cookie or Bearer JWT signed with `JWT_SECRET`. */
+export async function verifyStatelessHubSession(
+  request: Request,
+  env: object,
+  opts?: Pick<StatelessHubOptions, 'cookieName' | 'jwtSecretEnvName'> & { allowBearer?: boolean },
+): Promise<SessionPayload | null> {
+  const secretRaw = readEnv(env, opts?.jwtSecretEnvName || 'JWT_SECRET')
+  const jwtSecret = typeof secretRaw === 'string' ? secretRaw.trim() : ''
+  if (!jwtSecret) return null
+  const res = await verifySessionRequest(
+    request,
+    jwtSecret,
+    opts?.cookieName || 'ss_hub_session',
+    { allowBearer: opts?.allowBearer ?? true },
+  )
+  return res ? res.payload : null
 }

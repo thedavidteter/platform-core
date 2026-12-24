@@ -1,6 +1,6 @@
 /**
  * checkout/origin-tags.ts — Mandatory `[app:<slug>]` origin tagging so shared
- * Square merchant location `L0H1ZV96VH5N6` and Stripe accounts never double-count
+ * Square merchant location `<location_id>` and Stripe accounts never double-count
  * across ecosystem apps in `bench-ops` (`isNonReEcosystemSquareEvent`).
  */
 

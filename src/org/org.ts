@@ -132,3 +132,5 @@ export async function mintApiKey(kind: ApiKeyKind): Promise<{
 export function hasScope(scopes: readonly string[], needed: ApiScope): boolean {
   return scopes.includes(needed)
 }
+
+export * from './org-link.ts'
