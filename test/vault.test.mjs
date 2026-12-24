@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import {
+  clearHubCredentialsCache,
   computeVaultHint,
   createVaultOverlay,
   decryptVaultValue,
@@ -266,4 +267,115 @@ test('handleVaultRequest enforces 401/403 guards, hides secrets on GET, validate
     { allowlist: ALLOWLIST, groups: GROUPS, isAuthenticated: true, isDirectOperator: true },
   )
   assert.equal(noLock.status, 503)
+})
+
+test('hubShared fallback obeys precedence vault > env > hub, caches, masks secrets, and fails safely', async () => {
+  clearHubCredentialsCache()
+  const db = new DatabaseSync(':memory:')
+  db.exec(renderVaultSchema())
+  const LOCK = 'hub-fallback-lockbox-key-0123456789'
+  const enc = await encryptVaultValue(LOCK, 'LOCAL_ONLY', 'from-vault-value')
+  db.prepare('INSERT INTO integration_secrets (key, value_enc, hint) VALUES (?, ?, ?)').run('LOCAL_ONLY', enc, '••••alue')
+
+  const ALLOW = {
+    LOCAL_ONLY: { group: 'g', label: 'Local Only', secret: true, kind: 'secret' },
+    ENV_ONLY: { group: 'g', label: 'Env Only', secret: false, kind: 'plain' },
+    HUB_SECRET: { group: 'g', label: 'Hub Secret', secret: true, kind: 'secret' },
+    HUB_PLAIN: { group: 'g', label: 'Hub Plain', secret: false, kind: 'plain' },
+  }
+  const GRPS = [{ id: 'g', title: 'Group', description: 'Desc' }]
+
+  let calls = 0
+  let shouldFail = false
+  const mockHub = {
+    async fetch(url, init) {
+      calls++
+      assert.ok(String(url).includes('/_platform/shared-app-credentials?keys='))
+      assert.equal(init.headers.Authorization, 'Bearer hub-token-123')
+      assert.ok(!String(url).includes('LOCAL_ONLY'), 'vault key must not be requested from Hub')
+      assert.ok(!String(url).includes('ENV_ONLY'), 'env key must not be requested from Hub')
+      if (shouldFail) return new Response('boom', { status: 500 })
+      return new Response(JSON.stringify({
+        ok: true,
+        credentials: {
+          HUB_SECRET: 'hub-super-secret-7788',
+          HUB_PLAIN: 'hub-client-id-abc',
+          UNALLOWED_KEY: 'must-be-ignored',
+        },
+      }), { status: 200, headers: { 'content-type': 'application/json' } })
+    },
+  }
+
+  const rawEnv = {
+    DB: d1(db),
+    LOCKBOX_KEY: LOCK,
+    ENV_ONLY: 'from-env',
+    HUB: mockHub,
+    HUB_ORIGIN: 'https://hub.example',
+    PLATFORM_ADMIN_TOKEN: 'hub-token-123',
+  }
+
+  const ov1 = await createVaultOverlay(rawEnv, { allowlist: ALLOW, hubShared: true })
+  assert.equal(calls, 1)
+  assert.equal(ov1.LOCAL_ONLY, 'from-vault-value')
+  assert.equal(ov1.ENV_ONLY, 'from-env')
+  assert.equal(ov1.HUB_SECRET, 'hub-super-secret-7788')
+  assert.equal(ov1.HUB_PLAIN, 'hub-client-id-abc')
+  assert.equal(ov1.UNALLOWED_KEY, undefined)
+
+  // Cache hit avoids extra Hub round-trip
+  const ov2 = await createVaultOverlay(rawEnv, { allowlist: ALLOW, hubShared: true })
+  assert.equal(calls, 1)
+  assert.equal(ov2.HUB_PLAIN, 'hub-client-id-abc')
+
+  // Summary marks hub source properly and never leaks secret values
+  const getRes = await handleVaultRequest(
+    new Request('https://x/api/settings/connections', { method: 'GET' }),
+    ov2,
+    { allowlist: ALLOW, groups: GRPS, hubShared: true, isAuthenticated: true, isDirectOperator: true },
+  )
+  const getText = await getRes.text()
+  const getJson = JSON.parse(getText)
+  assert.equal(getJson.items.LOCAL_ONLY.source, 'vault')
+  assert.equal(getJson.items.ENV_ONLY.source, 'env')
+  assert.equal(getJson.items.HUB_SECRET.source, 'hub')
+  assert.equal(getJson.items.HUB_SECRET.value, null)
+  assert.equal(getJson.items.HUB_SECRET.hint, '••••7788')
+  assert.equal(getJson.items.HUB_PLAIN.source, 'hub')
+  assert.equal(getJson.items.HUB_PLAIN.value, 'hub-client-id-abc')
+  assert.ok(!getText.includes('hub-super-secret-7788'))
+
+  // Local PUT override beats hub, and clearing falls back cleanly to hub
+  const put1 = await (await handleVaultRequest(
+    new Request('https://x/api/settings/connections', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ values: { HUB_PLAIN: 'local-override-id' } }),
+    }),
+    rawEnv,
+    { allowlist: ALLOW, groups: GRPS, hubShared: true, isAuthenticated: true, isDirectOperator: true },
+  )).json()
+  assert.equal(put1.items.HUB_PLAIN.source, 'vault')
+  assert.equal(put1.items.HUB_PLAIN.value, 'local-override-id')
+
+  const put2 = await (await handleVaultRequest(
+    new Request('https://x/api/settings/connections', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ values: { HUB_PLAIN: null } }),
+    }),
+    rawEnv,
+    { allowlist: ALLOW, groups: GRPS, hubShared: true, isAuthenticated: true, isDirectOperator: true },
+  )).json()
+  assert.equal(put2.items.HUB_PLAIN.source, 'hub')
+  assert.equal(put2.items.HUB_PLAIN.value, 'hub-client-id-abc')
+
+  // Fails safely when Hub returns 500
+  clearHubCredentialsCache()
+  shouldFail = true
+  const ovFail = await createVaultOverlay(rawEnv, { allowlist: ALLOW, hubShared: true })
+  assert.equal(ovFail.LOCAL_ONLY, 'from-vault-value')
+  assert.equal(ovFail.ENV_ONLY, 'from-env')
+  assert.equal(ovFail.HUB_SECRET, undefined)
+  clearHubCredentialsCache()
 })
