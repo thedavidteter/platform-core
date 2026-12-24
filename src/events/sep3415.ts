@@ -96,7 +96,7 @@ export async function verifyWebhookEndpoint(params: {
     skipDnsCheck: params.skipDnsCheck,
     allowHttp: params.allowHttp,
   })
-  if (!check.ok) return check
+  if (!check.ok) return { ok: false, reason: 'reason' in check ? check.reason : 'Webhook URL rejected.' }
   const normalizedUrl = check.url.toString()
 
   // Method 1: explicit server allowlist
@@ -219,7 +219,7 @@ export async function deliverStandardWebhook(params: {
     allowHttp: params.allowHttp,
   })
   if (!check.ok) {
-    return { ok: false, status: null, webhookId, terminal: false, error: check.reason }
+    return { ok: false, status: null, webhookId, terminal: false, error: 'reason' in check ? check.reason : 'Webhook URL rejected.' }
   }
 
   const ts = params.timestampSec ?? Math.floor(Date.now() / 1000)

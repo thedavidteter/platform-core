@@ -518,7 +518,7 @@ export class D1EventLogStore {
         skipDnsCheck: this.skipDnsCheck,
         allowHttp: this.allowHttp,
       })
-      if (!check.ok) return { ok: false, reason: check.reason }
+      if (!check.ok) return { ok: false, reason: 'reason' in check ? check.reason : 'Webhook endpoint verification failed.' }
       verificationMethod = check.method
     }
     const nowIso = new Date().toISOString()

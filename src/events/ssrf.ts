@@ -202,7 +202,7 @@ export async function resolveAndValidateWebhookUrl(
   } = {},
 ): Promise<{ ok: true; url: URL; ips: string[] } | { ok: false; reason: string }> {
   const syntax = validateWebhookUrl(rawUrl, { allowHttp: opts.allowHttp, allowPrivate: opts.allowPrivate })
-  if (!syntax.ok) return syntax
+  if (!syntax.ok) return { ok: false, reason: 'reason' in syntax ? syntax.reason : 'Invalid webhook URL.' }
   const { url } = syntax
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '')
 
