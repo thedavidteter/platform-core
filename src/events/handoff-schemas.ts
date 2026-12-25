@@ -626,7 +626,8 @@ export function buildHandoffEvent(
   const descriptor = HANDOFF_EVENT_DESCRIPTORS[type]
   const validation = validateHandoffPayload(type, params.payload)
   if (!validation.ok) {
-    throw new Error(`Invalid ${type} handoff payload: ${validation.errors.join(' ')}`)
+    const errs = 'errors' in validation ? validation.errors : []
+    throw new Error(`Invalid ${type} handoff payload: ${errs.join(' ')}`)
   }
   const eventId = String(params.eventId || '').trim()
   const entityId = String(params.entityId || '').trim()
