@@ -11,7 +11,9 @@ import {
   icsResponse,
   buildAppleEventPassJson,
   buildApplePassManifest,
+  buildGoogleWalletEventPassClass,
   buildGoogleWalletEventPassObject,
+  resolveGoogleWalletCredentials,
   signGoogleWalletSaveUrl,
   isObsOverlayRequest,
   buildAutomationManifest,
@@ -106,8 +108,23 @@ test('wallet-pass builds Apple pass.json, SHA-1 manifest, Google Wallet object, 
   const manifest = await buildApplePassManifest({ 'pass.json': JSON.stringify(apple) })
   assert.match(manifest['pass.json'], /^[0-9a-f]{40}$/)
 
-  const gObj = buildGoogleWalletEventPassObject(ticket, '3388000000000000000') as any
+  const gClass = buildGoogleWalletEventPassClass(ticket, '3388000000000000000', 'opentix-show-1') as any
+  assert.equal(gClass.id, '3388000000000000000.opentix-show-1')
+  assert.equal(gClass.issuerName, 'Set & Signal')
+  assert.equal(gClass.reviewStatus, 'UNDER_REVIEW')
+
+  const gObj = buildGoogleWalletEventPassObject(ticket, '3388000000000000000', 'opentix-show-1') as any
   assert.equal(gObj.id, '3388000000000000000.OTX-1001')
+  assert.equal(gObj.classId, gClass.id)
+
+  assert.equal(resolveGoogleWalletCredentials({}), null)
+  assert.equal(
+    resolveGoogleWalletCredentials({
+      GOOGLE_WALLET_ISSUER_ID: '3388000000000000000',
+      GOOGLE_WALLET_SERVICE_ACCOUNT: '{bad json',
+    }),
+    null,
+  )
 
   const uncfg = await signGoogleWalletSaveUrl(gObj, {})
   assert.equal(uncfg.ok, false)
@@ -121,15 +138,39 @@ test('wallet-pass builds Apple pass.json, SHA-1 manifest, Google Wallet object, 
   )
   const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey))
   const pem = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(pkcs8).toString('base64')}\n-----END PRIVATE KEY-----`
+
+  // Whole-JSON credential format (matching setandsignal)
+  const saJson = JSON.stringify({ client_email: 'wallet@example.iam.gserviceaccount.com', private_key: pem })
+  const resolvedJson = resolveGoogleWalletCredentials({
+    GOOGLE_WALLET_ISSUER_ID: '3388000000000000000',
+    GOOGLE_WALLET_SERVICE_ACCOUNT: saJson,
+  })
+  assert.ok(resolvedJson)
+  assert.equal(resolvedJson.serviceAccountEmail, 'wallet@example.iam.gserviceaccount.com')
+
+  // Split credential format (backwards compatible)
+  const resolvedSplit = resolveGoogleWalletCredentials({
+    GOOGLE_WALLET_ISSUER_ID: '3388000000000000000',
+    GOOGLE_WALLET_SA_EMAIL: 'split@example.iam.gserviceaccount.com',
+    GOOGLE_WALLET_SA_KEY: pem,
+  })
+  assert.ok(resolvedSplit)
+  assert.equal(resolvedSplit.serviceAccountEmail, 'split@example.iam.gserviceaccount.com')
+
   const signed = await signGoogleWalletSaveUrl(gObj, {
-    serviceAccountEmail: 'wallet@example.iam.gserviceaccount.com',
-    privateKeyPem: pem,
+    serviceAccountJson: saJson,
+    eventTicketClass: gClass,
     origins: ['https://tickets.setandsignal.com'],
   })
   assert.equal(signed.ok, true)
   if (signed.ok) {
     assert.ok(signed.url.startsWith('https://pay.google.com/gp/v/save/'))
-    assert.equal(signed.jwt.split('.').length, 3)
+    const parts = signed.jwt.split('.')
+    assert.equal(parts.length, 3)
+    const claims = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'))
+    assert.equal(claims.iss, 'wallet@example.iam.gserviceaccount.com')
+    assert.equal(claims.payload.eventTicketClasses[0].id, gClass.id)
+    assert.equal(claims.payload.eventTicketObjects[0].classId, gClass.id)
   }
 })
 
