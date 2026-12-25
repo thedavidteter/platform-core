@@ -1,6 +1,6 @@
 # platform-core
 
-Zero-dependency **MIT** shared platform seam for Cloudflare Workers across all 17 Set & Signal surfaces (`setandsignal`, `comms-engine`, `talent-crm`, `ticketing` / OpenTix, `studio`, `photobooth` / Together Please, `song-appeal`, `LiveCC` / Set & Signal Toolbox, `run-of-show`, `logistics`, `box-office`, `partners`, `dmx-god`, `QR-Gen` / QR Studio, `darkroom`, `social-engine`, and `field-media`).
+Zero-dependency **MIT** shared platform seam for Cloudflare Workers across all 17 Set & Signal surfaces (`setandsignal`, `comms-engine`, `talent-crm`, `ticketing` / OpenTix, `studio`, `photobooth` / Together Please, `song-appeal`, `ss-toolbox` / Set & Signal Toolbox, `run-of-show`, `logistics`, `box-office`, `partners`, `dmx-god`, `QR-Gen` / QR Studio, `darkroom`, `social-engine`, and `field-media`).
 
 ## Modules (`v0.9.0`)
 
@@ -34,7 +34,7 @@ Consumers vendor **either** raw TypeScript sources (`--ts`) **or** compiled JS +
 node scripts/build.mjs --ts --out ../ticketing/src/platform-core
 node scripts/build.mjs --ts --check --out ../ticketing/src/platform-core
 
-# JavaScript Workers (compiled dist): photobooth, song-appeal, LiveCC, run-of-show, logistics, box-office, dmx-god, social-engine, field-media
+# JavaScript Workers (compiled dist): photobooth, song-appeal, ss-toolbox, run-of-show, logistics, box-office, dmx-god, social-engine, field-media
 node scripts/build.mjs --out ../song-appeal/src/platform-core
 node scripts/build.mjs --check --out ../song-appeal/src/platform-core
 ```

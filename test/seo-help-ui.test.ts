@@ -34,7 +34,7 @@ const EXPECTED_SURFACES = [
   'studio',
   'photobooth',
   'song-appeal',
-  'LiveCC',
+  'ss-toolbox',
   'run-of-show',
   'logistics',
   'box-office',

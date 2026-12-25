@@ -20,7 +20,7 @@ node scripts/build.mjs --ts --out ../<repo>/src/platform-core
 node scripts/build.mjs --ts --check --out ../<repo>/src/platform-core
 ```
 
-JavaScript consumers (`photobooth`, `song-appeal`, `LiveCC`, `run-of-show`, `logistics`, `box-office`, `dmx-god`, `social-engine`, `field-media`):
+JavaScript consumers (`photobooth`, `song-appeal`, `ss-toolbox`, `run-of-show`, `logistics`, `box-office`, `dmx-god`, `social-engine`, `field-media`):
 
 ```bash
 node scripts/build.mjs --out ../<repo>/src/platform-core

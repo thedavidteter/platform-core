@@ -125,7 +125,7 @@ export const SURFACE_OG_SPECS = [
     footerNote: 'Set & Signal App',
   },
   {
-    appId: 'LiveCC',
+    appId: 'ss-toolbox',
     domain: 'toolbox.setandsignal.com',
     title: 'Set & Signal Toolbox',
     eyebrow: 'CAPTIONS & ROOM GAMES',

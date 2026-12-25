@@ -1,6 +1,6 @@
 /**
  * connectors/live-room/companion/index.js — Zero-dep Bitfocus Companion v3 module (MIT).
- * Controls Run of Show cues, DMX-God scenes/blackout, Song Appeal queue, LiveCC lower-thirds,
+ * Controls Run of Show cues, DMX-God scenes/blackout, Song Appeal queue, Set & Signal Toolbox lower-thirds,
  * and Together Please shutter from a physical Stream Deck / Companion console.
  */
 

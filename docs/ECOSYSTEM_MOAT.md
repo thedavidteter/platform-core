@@ -37,7 +37,7 @@ Social Engine & QR-Gen                    ▼
                                           │
 OpenTix                                   ▼
    ├─ opentix.order.completed  ──► CRM / Bench Ops (realized P&L & velocity)
-   ├─ opentix.checkin.scanned  ──► CRM / LiveCC / Photobooth
+   ├─ opentix.checkin.scanned  ──► CRM / Set & Signal Toolbox / Photobooth
    └─ partner.referral.converted ► Partners & Bench Ops (commission ledger)
 ```
 
