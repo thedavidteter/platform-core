@@ -1,0 +1,1 @@
+{ "id": "openstudio-wp", "appId": "openstudio", "displayName": "OpenStudio Embed", "shortcode": "openstudio", "defaultOrigin": "https://studio.setandsignal.com", "defaultPath": "/?embed=console", "description": "Embed OpenStudio poster builder and template galleries in WordPress." }

@@ -1,0 +1,22 @@
+alias: "Run of Show -> House Lights"
+description: "Dim or brighten smart house lights when a Run of Show cue fires."
+mode: single
+trigger:
+  - platform: webhook
+    webhook_id: setandsignal_ros_cue
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.json.data.cueKind == 'show_start' }}"
+        sequence:
+          - service: scene.turn_on
+            target:
+              entity_id: scene.room_show_dim
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger.json.data.cueKind == 'show_end' }}"
+        sequence:
+          - service: scene.turn_on
+            target:
+              entity_id: scene.room_house_bright
