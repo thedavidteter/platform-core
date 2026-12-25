@@ -14,7 +14,7 @@ Written 2026-12-22 from a direct schema audit of all 12 active repos in the flee
 | **`ticketing` (OpenTix)** | Normalized D1 + DO holds | 13 tables + `InventoryHoldDO` (+ `0003` adds passkeys/access_codes/support_log) | Clean SQL |
 | **`song-appeal`** | Normalized D1 | 15 tables (`songappeal_accounts`, `events`, `requests`, `library_tracks`, `crates`, `karaoke_*`, `glow_sessions`, …) | Clean SQL — swap local `src/accounts/` for `platform-core` |
 | **`photobooth` (Together, Please)** | Normalized D1 | 30+ tables (`operators`, `events`, `sessions`, `people`, `bookings`, `invoices`, `payments`, `access_codes`, `guests`, …) | Clean SQL — consolidate `cloud/src/accounts.js` onto `platform-core` |
-| **`ss-toolbox` (LiveCC)** | Normalized D1 | 17 tables (`users`, `magic_links`, `sessions`, `saved_events`, `user_secrets`, `song_keys`, `trivia_*`, `quip_*`, `usage_*`) | Clean SQL — keep offline `local` tier, adopt `platform-core` for cloud auth |
+| **`ss-toolbox` (Set & Signal Toolbox)** | Normalized D1 | 17 tables (`users`, `magic_links`, `sessions`, `saved_events`, `user_secrets`, `song_keys`, `trivia_*`, `quip_*`, `usage_*`) | Clean SQL — keep offline `local` tier, adopt `platform-core` for cloud auth |
 | **`dmx-god`** | Per-room Durable Object | `ShowRoom` DO (`show`, `roomToken`) | Intentionally DO-backed |
 | **`studio`** | Stateless SVG renderer + host/R2 | No DB | Intentionally DB-less (add optional cloud project storage only if standalone SaaS demands it) |
 | **`run-of-show`** | Browser `localStorage` + host bridge | No DB | Intentionally offline-first |

@@ -39,7 +39,7 @@ Every active Hounds & Houses, Set & Signal, and shared-core repo lives side by s
 | `box-office/` | `thedavidteter/box-office` | `boxoffice.setandsignal.com` | Retail counters, ticket stock, will-call, settlements |
 | `photobooth/` | `thedavidteter/photobooth` | `togetherplease.setandsignal.com` | Together, Please iPad/phone booth & galleries |
 | `song-appeal/` | `thedavidteter/song-appeal` | `songappeal.setandsignal.com` | Song requests, karaoke, silent disco, `/glow` cues |
-| `LiveCC/` | `thedavidteter/ss-toolbox` | `toolbox.setandsignal.com` | Live captions, room displays, trivia, interactive games |
+| `ss-toolbox/` | `thedavidteter/ss-toolbox` | `toolbox.setandsignal.com` | Live captions, room displays, trivia, interactive games |
 | `run-of-show/` | `thedavidteter/run-of-show` | `runofshow.setandsignal.com` | Shared timelines & crew cues |
 | `logistics/` | `thedavidteter/logistics` | `layout.setandsignal.com` | Floor/table/gear layout mapping |
 | `partners/` | `thedavidteter/partners` | `partners.setandsignal.com` | Sponsor & promoter portals |

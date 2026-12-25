@@ -17,7 +17,7 @@ Edit upstream in `platform-core/src/` first, run `npm run build && npm test && n
 | `studio` | `studio/worker/src/platform-core` | `--ts` | `og-cards/studio.ts` + `og-cards/studio.png` |
 | `photobooth` | `photobooth/cloud/src/platform-core` | JS | `og-cards/photobooth.js` + `og-cards/photobooth.png` |
 | `song-appeal` | `song-appeal/src/platform-core` | JS | `og-cards/song-appeal.js` |
-| `LiveCC` | `LiveCC/src/platform-core` | JS | `og-cards/LiveCC.js` |
+| `ss-toolbox` | `ss-toolbox/src/platform-core` | JS | `og-cards/ss-toolbox.js` |
 | `run-of-show` | `run-of-show/worker/src/platform-core` | JS | `og-cards/run-of-show.js` |
 | `logistics` | `logistics/worker/src/platform-core` | JS | `og-cards/logistics.js` |
 | `box-office` | `box-office/worker/src/platform-core` | JS | `og-cards/box-office.js` |
@@ -73,7 +73,7 @@ Edit upstream in `platform-core/src/` first, run `npm run build && npm test && n
 | `studio` | **OpenStudio** | `https://studio.setandsignal.com` | Poster/SVG renderer & print kits |
 | `photobooth` | **Together, Please** | `https://togetherplease.setandsignal.com` | Event photo booth & QR galleries |
 | `song-appeal` | **Song Appeal** | `https://songappeal.setandsignal.com` | Live song requests, DJ crates, karaoke |
-| `LiveCC` | **Set & Signal Toolbox** | `https://toolbox.setandsignal.com` | Live captions, trivia, TV room displays |
+| `ss-toolbox` | **Set & Signal Toolbox** | `https://toolbox.setandsignal.com` | Live captions, trivia, TV room displays |
 | `run-of-show` | **Run of Show** | `https://runofshow.setandsignal.com` | Shared schedules & production packets |
 | `logistics` | **Layout & Logistics** | `https://layout.setandsignal.com` | Room floorplans & venue gear packs |
 | `box-office` | **Box Office** | `https://boxoffice.setandsignal.com` | Door sales, will-call & night settlements |

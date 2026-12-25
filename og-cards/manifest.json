@@ -87,16 +87,16 @@
       "jsFile": "song-appeal.js"
     },
     {
-      "appId": "LiveCC",
+      "appId": "ss-toolbox",
       "domain": "toolbox.setandsignal.com",
       "title": "Set & Signal Toolbox",
       "width": 1200,
       "height": 630,
       "bytes": 107253,
       "sha256": "6719fe14d1b3e08f62fd862223627cadc7e654b1e51e2b2f873c55f0aa73ff09",
-      "pngFile": "LiveCC.png",
-      "tsFile": "LiveCC.ts",
-      "jsFile": "LiveCC.js"
+      "pngFile": "ss-toolbox.png",
+      "tsFile": "ss-toolbox.ts",
+      "jsFile": "ss-toolbox.js"
     },
     {
       "appId": "run-of-show",
