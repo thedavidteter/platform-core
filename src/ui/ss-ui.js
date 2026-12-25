@@ -1,7 +1,8 @@
 /* ss-ui.js — Zero-dependency UI resilience & onboarding runtime (MIT).
  * Pure DOM node builder (createElement / textContent only). Safe for strict CSP & white-label consumers.
  * Exposes window.SSUI: setBusy, setProgress, setIndeterminate, showAlert, clearAlert, renderFtu,
- *                      isImeComposing, bindLightDismiss, ssConfirm, ssShortcuts, createSuiteActionBar.
+ *                      isImeComposing, bindLightDismiss, ssConfirm, ssShortcuts, createSuiteActionBar,
+ *                      draftStore, renderGoalGradient, renderOwnershipBar.
  * Also attaches window.ssConfirm, window.ssShortcuts, window.createSuiteActionBar.
  */
 (function (global) {
@@ -661,6 +662,358 @@
     return nav;
   }
 
+  var memoryDrafts = {};
+
+  function cloneShallow(obj) {
+    var out = {};
+    if (!obj || typeof obj !== 'object') return out;
+    for (var k in obj) {
+      if (Object.prototype.hasOwnProperty.call(obj, k)) {
+        out[k] = obj[k];
+      }
+    }
+    return out;
+  }
+
+  function getSafeLocalStorage() {
+    try {
+      if (typeof global !== 'undefined' && global && global.localStorage) {
+        return global.localStorage;
+      }
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        return localStorage;
+      }
+    } catch (err) {
+      return null;
+    }
+    return null;
+  }
+
+  /**
+   * Local-first draft persistence helper (localStorage with safe in-memory fallback).
+   * Returns { key, load, save, patch, clear, bindForm }.
+   */
+  function draftStore(key, defaults) {
+    var storageKey = String(key || 'ss-draft');
+    var baseDefaults = cloneShallow(defaults);
+
+    function readRaw() {
+      var ls = getSafeLocalStorage();
+      if (ls) {
+        try {
+          var raw = ls.getItem(storageKey);
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') return parsed;
+          }
+        } catch (err) {
+          /* fall back to memory */
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(memoryDrafts, storageKey)) {
+        try {
+          var memParsed = JSON.parse(memoryDrafts[storageKey]);
+          if (memParsed && typeof memParsed === 'object') return memParsed;
+        } catch (err2) {
+          return null;
+        }
+      }
+      return null;
+    }
+
+    function writeRaw(data) {
+      var serialized = JSON.stringify(data);
+      memoryDrafts[storageKey] = serialized;
+      var ls = getSafeLocalStorage();
+      if (ls) {
+        try {
+          ls.setItem(storageKey, serialized);
+        } catch (err) {
+          /* ignore quota/security failures */
+        }
+      }
+    }
+
+    function load() {
+      var merged = cloneShallow(baseDefaults);
+      var stored = readRaw();
+      if (stored) {
+        for (var k in stored) {
+          if (Object.prototype.hasOwnProperty.call(stored, k)) {
+            merged[k] = stored[k];
+          }
+        }
+      }
+      return merged;
+    }
+
+    function save(data) {
+      var next = cloneShallow(baseDefaults);
+      if (data && typeof data === 'object') {
+        for (var k in data) {
+          if (Object.prototype.hasOwnProperty.call(data, k)) {
+            next[k] = data[k];
+          }
+        }
+      }
+      writeRaw(next);
+      return next;
+    }
+
+    function patch(partial) {
+      var cur = load();
+      if (partial && typeof partial === 'object') {
+        for (var k in partial) {
+          if (Object.prototype.hasOwnProperty.call(partial, k)) {
+            cur[k] = partial[k];
+          }
+        }
+      }
+      writeRaw(cur);
+      return cur;
+    }
+
+    function clear() {
+      delete memoryDrafts[storageKey];
+      var ls = getSafeLocalStorage();
+      if (ls) {
+        try {
+          ls.removeItem(storageKey);
+        } catch (err) {
+          /* ignore storage failures */
+        }
+      }
+      return cloneShallow(baseDefaults);
+    }
+
+    function bindForm(form, opts) {
+      if (!form || typeof form.querySelectorAll !== 'function') {
+        return function () {};
+      }
+      var cfg = opts || {};
+      var current = load();
+      var fields = form.querySelectorAll('input, select, textarea');
+      var i;
+      for (i = 0; i < fields.length; i++) {
+        var f = fields[i];
+        var fk = f.name || f.id;
+        if (!fk || !Object.prototype.hasOwnProperty.call(current, fk)) continue;
+        if (f.type === 'checkbox') {
+          f.checked = Boolean(current[fk]);
+        } else if (f.type !== 'password' && f.type !== 'file') {
+          f.value = current[fk] === null || current[fk] === undefined ? '' : String(current[fk]);
+        }
+      }
+      function onFieldEvent(ev) {
+        var target = ev && ev.target ? ev.target : null;
+        if (!target) return;
+        var tk = target.name || target.id;
+        if (!tk) return;
+        if (target.type === 'password' || target.type === 'file') return;
+        var update = {};
+        update[tk] = target.type === 'checkbox' ? Boolean(target.checked) : target.value;
+        var nextState = patch(update);
+        if (typeof cfg.onChange === 'function') {
+          cfg.onChange(nextState, tk);
+        }
+      }
+      if (typeof form.addEventListener === 'function') {
+        form.addEventListener('input', onFieldEvent);
+        form.addEventListener('change', onFieldEvent);
+      }
+      return function () {
+        if (typeof form.removeEventListener === 'function') {
+          form.removeEventListener('input', onFieldEvent);
+          form.removeEventListener('change', onFieldEvent);
+        }
+      };
+    }
+
+    return {
+      key: storageKey,
+      load: load,
+      save: save,
+      patch: patch,
+      clear: clear,
+      bindForm: bindForm
+    };
+  }
+
+  /**
+   * Render an endowed-progress / goal-gradient card using pure DOM nodes.
+   */
+  function renderGoalGradient(container, opts) {
+    if (!container) return null;
+    var cfg = opts || {};
+    clearChildren(container);
+
+    var steps = Array.isArray(cfg.steps) ? cfg.steps : [];
+    var total = steps.length;
+    var doneCount = 0;
+    var nextStep = null;
+    var i;
+    for (i = 0; i < steps.length; i++) {
+      var s = steps[i] || {};
+      if (s.done) doneCount += 1;
+      else if (!nextStep) nextStep = s;
+    }
+    var pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+    var titleText = cfg.title ? String(cfg.title) : 'Checklist';
+    var summaryText = total > 0 ? (doneCount + ' of ' + total + ' ready \u2014 ' + pct + '% there') : '0 of 0 ready';
+
+    var card = makeEl('section', 'ss-goal-card');
+    if (cfg.id) card.id = String(cfg.id);
+    card.setAttribute('aria-label', titleText);
+
+    var header = makeEl('div', 'ss-goal-header');
+    var heading = makeEl('div', 'ss-goal-heading');
+    heading.appendChild(makeEl('h2', 'ss-goal-title', titleText));
+    if (cfg.subtitle) {
+      heading.appendChild(makeEl('p', 'ss-goal-subtitle', cfg.subtitle));
+    }
+    header.appendChild(heading);
+
+    var dismissBtn = makeEl('button', 'ss-goal-dismiss', cfg.dismissLabel || 'Hide checklist');
+    dismissBtn.type = 'button';
+    if (cfg.dismissId) dismissBtn.id = String(cfg.dismissId);
+    dismissBtn.setAttribute('data-ss-goal-dismiss', 'true');
+    dismissBtn.addEventListener('click', function () {
+      if (cfg.autoHide !== false) {
+        card.hidden = true;
+        card.setAttribute('hidden', '');
+      }
+      if (typeof cfg.onDismiss === 'function') {
+        cfg.onDismiss(card);
+      }
+    });
+    header.appendChild(dismissBtn);
+    card.appendChild(header);
+
+    var meta = makeEl('div', 'ss-goal-meta');
+    meta.appendChild(makeEl('p', 'ss-goal-summary', summaryText));
+    card.appendChild(meta);
+
+    var bar = makeEl('div', 'ss-goal-bar');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', titleText);
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(total));
+    bar.setAttribute('aria-valuenow', String(doneCount));
+    var fill = makeEl('div', 'ss-goal-bar-fill');
+    fill.style.width = pct + '%';
+    bar.appendChild(fill);
+    card.appendChild(bar);
+
+    var list = makeEl('ol', 'ss-goal-steps');
+    for (i = 0; i < steps.length; i++) {
+      var st = steps[i] || {};
+      var li = makeEl('li', 'ss-goal-step');
+      li.setAttribute('data-step-id', String(st.id || ('step-' + (i + 1))));
+      li.setAttribute('data-done', st.done ? 'true' : 'false');
+      if (st.endowed) li.setAttribute('data-endowed', 'true');
+
+      var mark = makeEl('span', 'ss-goal-step-mark', st.done ? '\u2713' : '\u2022');
+      mark.setAttribute('aria-hidden', 'true');
+      li.appendChild(mark);
+      li.appendChild(makeEl('span', 'ss-goal-step-label', st.label || ('Step ' + (i + 1))));
+      if (st.done && st.endowed) {
+        li.appendChild(makeEl('span', 'ss-goal-step-badge', 'Starter ready'));
+      }
+      list.appendChild(li);
+    }
+    card.appendChild(list);
+
+    if (nextStep) {
+      var footer = makeEl('div', 'ss-goal-footer');
+      var nextHref = sanitizeHref(nextStep.href);
+      var nextLabel = 'Next: ' + String(nextStep.label || 'Continue');
+      var ctaEl;
+      if (nextHref) {
+        ctaEl = makeEl('a', 'ss-goal-cta', nextLabel);
+        ctaEl.href = nextHref;
+        ctaEl.setAttribute('href', nextHref);
+      } else {
+        ctaEl = makeEl('button', 'ss-goal-cta', nextLabel);
+        ctaEl.type = 'button';
+        ctaEl.addEventListener('click', function () {
+          if (typeof cfg.onAction === 'function') {
+            cfg.onAction(nextStep);
+          } else if (typeof nextStep.onAction === 'function') {
+            nextStep.onAction(nextStep);
+          }
+        });
+      }
+      if (nextStep.actionId) ctaEl.id = String(nextStep.actionId);
+      ctaEl.setAttribute('data-ss-goal-action', String(nextStep.id || ''));
+      footer.appendChild(ctaEl);
+      card.appendChild(footer);
+    }
+
+    container.appendChild(card);
+    return card;
+  }
+
+  /**
+   * Render a "Your Work Is Yours" zero-hostage reciprocity bar using pure DOM nodes.
+   */
+  function renderOwnershipBar(container, opts) {
+    if (!container) return null;
+    var cfg = opts || {};
+    clearChildren(container);
+
+    var statementText = cfg.statement ? String(cfg.statement) : 'Your Work Is Yours';
+    var bar = makeEl('section', 'ss-own-bar');
+    if (cfg.id) bar.id = String(cfg.id);
+    bar.setAttribute('aria-label', statementText);
+
+    var copy = makeEl('div', 'ss-own-copy');
+    var titleRow = makeEl('div', 'ss-own-title-row');
+    titleRow.appendChild(makeEl('strong', 'ss-own-statement', statementText));
+    if (cfg.savedLocallyLabel) {
+      titleRow.appendChild(makeEl('span', 'ss-own-saved', cfg.savedLocallyLabel));
+    }
+    copy.appendChild(titleRow);
+    if (cfg.exitNote) {
+      copy.appendChild(makeEl('p', 'ss-own-exit', cfg.exitNote));
+    }
+    bar.appendChild(copy);
+
+    var exportsList = Array.isArray(cfg.exports) ? cfg.exports : [];
+    if (exportsList.length > 0) {
+      var exportsWrap = makeEl('div', 'ss-own-exports');
+      for (var i = 0; i < exportsList.length; i++) {
+        var item = exportsList[i] || {};
+        var safeHref = sanitizeHref(item.href);
+        var expLabel = item.label ? String(item.label) : 'Export';
+        var el;
+        if (safeHref) {
+          el = makeEl('a', 'ss-own-export-btn', expLabel);
+          el.href = safeHref;
+          el.setAttribute('href', safeHref);
+        } else {
+          el = makeEl('button', 'ss-own-export-btn', expLabel);
+          el.type = 'button';
+          (function (exportItem) {
+            el.addEventListener('click', function () {
+              if (typeof exportItem.onExport === 'function') {
+                exportItem.onExport(exportItem);
+              } else if (typeof cfg.onExport === 'function') {
+                cfg.onExport(exportItem);
+              }
+            });
+          })(item);
+        }
+        if (item.id) el.id = String(item.id);
+        el.setAttribute('data-ss-own-export', 'true');
+        exportsWrap.appendChild(el);
+      }
+      bar.appendChild(exportsWrap);
+    }
+
+    container.appendChild(bar);
+    return bar;
+  }
+
   global.SSUI = {
     setBusy: setBusy,
     setProgress: setProgress,
@@ -672,7 +1025,10 @@
     bindLightDismiss: bindLightDismiss,
     ssConfirm: ssConfirm,
     ssShortcuts: ssShortcuts,
-    createSuiteActionBar: createSuiteActionBar
+    createSuiteActionBar: createSuiteActionBar,
+    draftStore: draftStore,
+    renderGoalGradient: renderGoalGradient,
+    renderOwnershipBar: renderOwnershipBar
   };
   global.ssConfirm = ssConfirm;
   global.ssShortcuts = ssShortcuts;
