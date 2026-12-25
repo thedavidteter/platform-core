@@ -61,7 +61,7 @@ test('renderPairsWellHtml outputs accessible HTML with sibling & stack links and
   const html = renderPairsWellHtml('opentix')
   assert.match(html, /Pairs well with OpenStudio &amp; Social Engine/)
   assert.match(html, /https:\/\/studio\.setandsignal\.com\/about/)
-  assert.match(html, /https:\/\/social-engine\.david-2be\.workers\.dev\/about/)
+  assert.match(html, /https:\/\/social\.setandsignal\.com\/about/)
   assert.match(html, new RegExp(`${STACKS_BASE_URL.replaceAll('.', '\\.')}/small-producers`))
   assert.ok(!html.includes('Explore Set &amp; Signal'))
   assert.ok(!html.includes('clips.setandsignal.com/about'))
