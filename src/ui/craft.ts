@@ -71,6 +71,7 @@ export interface ToolboxAppEntry {
   phase: ToolboxPhaseId
   baseUrl: string
   shortNote: string
+  feature?: string
   internalPath?: boolean
 }
 
@@ -89,10 +90,10 @@ export const TOOLBOX_PHASES: readonly ToolboxPhase[] = [
     shortTag: 'PLAN',
     order: 1,
     apps: [
-      { id: 'advance', label: 'Book & Advance', phase: 'plan', baseUrl: '/advance', shortNote: 'Holds & deal memos', internalPath: true },
-      { id: 'talent-roster', label: 'Talent Roster', phase: 'plan', baseUrl: '/console', shortNote: 'Artists & availability', internalPath: true },
-      { id: 'venues', label: 'Venues', phase: 'plan', baseUrl: '/console', shortNote: 'Rooms & specs', internalPath: true },
-      { id: 'layout', label: 'Layout', phase: 'plan', baseUrl: 'https://layout.setandsignal.com', shortNote: 'Floorplan & seating' },
+      { id: 'advance', label: 'Book & Advance', phase: 'plan', baseUrl: '/advance', shortNote: 'Holds & deal memos', feature: 'advance', internalPath: true },
+      { id: 'talent-roster', label: 'Talent Roster', phase: 'plan', baseUrl: '/console', shortNote: 'Artists & availability', feature: 'console', internalPath: true },
+      { id: 'venues', label: 'Venues', phase: 'plan', baseUrl: '/console', shortNote: 'Rooms & specs', feature: 'console', internalPath: true },
+      { id: 'layout', label: 'Layout', phase: 'plan', baseUrl: 'https://layout.setandsignal.com', shortNote: 'Floorplan & seating', feature: 'stage' },
     ],
   },
   {
@@ -101,12 +102,12 @@ export const TOOLBOX_PHASES: readonly ToolboxPhase[] = [
     shortTag: 'SELL',
     order: 2,
     apps: [
-      { id: 'opentix', label: 'OpenTix', phase: 'sell', baseUrl: 'https://tickets.setandsignal.com/admin', shortNote: 'Tickets & tiers' },
-      { id: 'openstudio', label: 'OpenStudio', phase: 'sell', baseUrl: 'https://studio.setandsignal.com', shortNote: 'Posters & graphics' },
-      { id: 'social-engine', label: 'Social Engine', phase: 'sell', baseUrl: 'https://social.setandsignal.com/console', shortNote: 'Scheduled posts & reels' },
-      { id: 'qr-studio', label: 'QR Studio', phase: 'sell', baseUrl: 'https://qr.setandsignal.com', shortNote: 'Branded QR links' },
-      { id: 'sponsors', label: 'Sponsors', phase: 'sell', baseUrl: '/sponsors', shortNote: 'Sponsor deck & fulfillments', internalPath: true },
-      { id: 'partners', label: 'Partners', phase: 'sell', baseUrl: 'https://partners.setandsignal.com', shortNote: 'Promoter & venue portal' },
+      { id: 'opentix', label: 'OpenTix', phase: 'sell', baseUrl: 'https://tickets.setandsignal.com/admin', shortNote: 'Tickets & tiers', feature: 'ticketing' },
+      { id: 'openstudio', label: 'OpenStudio', phase: 'sell', baseUrl: 'https://studio.setandsignal.com', shortNote: 'Posters & graphics', feature: 'studio' },
+      { id: 'social-engine', label: 'Social Engine', phase: 'sell', baseUrl: 'https://social.setandsignal.com/console', shortNote: 'Scheduled posts & reels', feature: 'social' },
+      { id: 'qr-studio', label: 'QR Studio', phase: 'sell', baseUrl: 'https://qr.setandsignal.com', shortNote: 'Branded QR links', feature: 'qr' },
+      { id: 'sponsors', label: 'Sponsors', phase: 'sell', baseUrl: '/sponsors', shortNote: 'Sponsor deck & fulfillments', feature: 'sponsors', internalPath: true },
+      { id: 'partners', label: 'Partners', phase: 'sell', baseUrl: 'https://partners.setandsignal.com', shortNote: 'Promoter & venue portal', feature: 'partners' },
     ],
   },
   {
@@ -115,13 +116,13 @@ export const TOOLBOX_PHASES: readonly ToolboxPhase[] = [
     shortTag: 'SHOW',
     order: 3,
     apps: [
-      { id: 'door', label: 'Unified Door', phase: 'show', baseUrl: 'https://tickets.setandsignal.com/door', shortNote: 'Scan & guest list' },
-      { id: 'run-of-show', label: 'Run of Show', phase: 'show', baseUrl: 'https://runofshow.setandsignal.com', shortNote: 'Cues & timeline' },
-      { id: 'toolbox', label: 'S&S Toolbox', phase: 'show', baseUrl: 'https://toolbox.setandsignal.com', shortNote: 'Live LAN utilities' },
-      { id: 'dmx-god', label: 'DMX-God', phase: 'show', baseUrl: 'https://dmx.setandsignal.com', shortNote: 'Lighting control' },
-      { id: 'song-appeal', label: 'Song Appeal', phase: 'show', baseUrl: 'https://songappeal.setandsignal.com', shortNote: 'Crowd music requests' },
-      { id: 'box-office', label: 'Box Office', phase: 'show', baseUrl: 'https://boxoffice.setandsignal.com', shortNote: 'Walk-up & merch POS' },
-      { id: 'photobooth', label: 'Together, Please', phase: 'show', baseUrl: 'https://togetherplease.setandsignal.com/console/', shortNote: 'Event photobooth' },
+      { id: 'door', label: 'Unified Door', phase: 'show', baseUrl: 'https://tickets.setandsignal.com/door', shortNote: 'Scan & guest list', feature: 'ticketing' },
+      { id: 'run-of-show', label: 'Run of Show', phase: 'show', baseUrl: 'https://runofshow.setandsignal.com', shortNote: 'Cues & timeline', feature: 'stage' },
+      { id: 'toolbox', label: 'S&S Toolbox', phase: 'show', baseUrl: 'https://toolbox.setandsignal.com', shortNote: 'Live LAN utilities', feature: 'stage' },
+      { id: 'dmx-god', label: 'DMX-God', phase: 'show', baseUrl: 'https://dmx.setandsignal.com', shortNote: 'Lighting control', feature: 'stage' },
+      { id: 'song-appeal', label: 'Song Appeal', phase: 'show', baseUrl: 'https://songappeal.setandsignal.com', shortNote: 'Crowd music requests', feature: 'songappeal' },
+      { id: 'box-office', label: 'Box Office', phase: 'show', baseUrl: 'https://boxoffice.setandsignal.com', shortNote: 'Walk-up & merch POS', feature: 'retail' },
+      { id: 'photobooth', label: 'Together, Please', phase: 'show', baseUrl: 'https://togetherplease.setandsignal.com/console/', shortNote: 'Event photobooth', feature: 'booth' },
     ],
   },
   {
@@ -130,9 +131,9 @@ export const TOOLBOX_PHASES: readonly ToolboxPhase[] = [
     shortTag: 'CLOSE',
     order: 4,
     apps: [
-      { id: 'settlement', label: 'Show Settlement', phase: 'close', baseUrl: 'https://tickets.setandsignal.com/settlement', shortNote: '1-page payout sheet' },
-      { id: 'clips-desk', label: 'Clips & Desk', phase: 'close', baseUrl: '/desk', shortNote: 'Video cuts & desk', internalPath: true },
-      { id: 'darkroom', label: 'Darkroom Vault', phase: 'close', baseUrl: 'https://darkroom.setandsignal.com', shortNote: 'Gallery & ZIP vault' },
+      { id: 'settlement', label: 'Show Settlement', phase: 'close', baseUrl: 'https://tickets.setandsignal.com/settlement', shortNote: '1-page payout sheet', feature: 'ticketing' },
+      { id: 'clips-desk', label: 'Clips & Desk', phase: 'close', baseUrl: '/desk', shortNote: 'Video cuts & desk', feature: 'clips', internalPath: true },
+      { id: 'darkroom', label: 'Darkroom Vault', phase: 'close', baseUrl: 'https://darkroom.setandsignal.com', shortNote: 'Gallery & ZIP vault', feature: 'darkroom' },
     ],
   },
 ]

@@ -14,6 +14,7 @@ import {
   buildToastPayload,
   buildToolboxHref,
   buildToolboxRibbonScript,
+  canonicalCleanUrlRedirect,
   isEscapeKey,
   renderAccessibleDialogHtml,
   renderEmptyStateHtml,
@@ -31,6 +32,7 @@ import {
   buildHubConsoleHref as buildHubConsoleHrefFromRoot,
   buildToolboxHref as buildToolboxHrefFromRoot,
   buildToolboxRibbonScript as buildToolboxRibbonScriptFromRoot,
+  canonicalCleanUrlRedirect as canonicalCleanUrlRedirectFromRoot,
   renderSuiteActionBar as renderSuiteActionBarFromRoot,
   renderToolboxBreadcrumb as renderToolboxBreadcrumbFromRoot,
   renderToolboxRibbonHtml as renderToolboxRibbonHtmlFromRoot,
@@ -409,6 +411,34 @@ test('TOOLBOX_PHASES and TOOLBOX_APPS define ordered 4-phase taxonomy and re-exp
   assert.ok(ids.has('social-engine'))
   assert.ok(ids.has('settlement'))
   assert.ok(ids.has('darkroom'))
+
+  const expectedFeatures: Record<string, string> = {
+    opentix: 'ticketing',
+    door: 'ticketing',
+    settlement: 'ticketing',
+    photobooth: 'booth',
+    darkroom: 'darkroom',
+    'social-engine': 'social',
+    openstudio: 'studio',
+    'qr-studio': 'qr',
+    advance: 'advance',
+    sponsors: 'sponsors',
+    partners: 'partners',
+    'run-of-show': 'stage',
+    toolbox: 'stage',
+    'dmx-god': 'stage',
+    layout: 'stage',
+    'song-appeal': 'songappeal',
+    'box-office': 'retail',
+    'clips-desk': 'clips',
+    'talent-roster': 'console',
+    venues: 'console',
+  }
+  for (const app of TOOLBOX_APPS) {
+    assert.equal(typeof app.feature, 'string', `missing feature on ${app.id}`)
+    assert.ok(app.feature!.length > 0, `empty feature on ${app.id}`)
+    assert.equal(app.feature, expectedFeatures[app.id], `wrong feature on ${app.id}`)
+  }
 })
 
 test('buildToolboxHref handles empty ctx, full ctx, app-specific params, hubOrigin, and XSS rejection', () => {
@@ -859,4 +889,341 @@ test('buildToolboxRibbonScript emits valid safe classic JS and operates cleanly 
   assert.ok(mounted.body.children.some((c: any) => c.className === 'ss-tb-palette'))
   mounted.mockDoc.dispatch('keydown', { key: 'Escape', target: mounted.body })
   assert.ok(!mounted.body.children.some((c: any) => c.className === 'ss-tb-palette'))
+})
+
+test('canonicalCleanUrlRedirect handles index, .html, .dc.html, embed, aliases, skips, and malformed input', () => {
+  assert.equal(canonicalCleanUrlRedirectFromRoot, canonicalCleanUrlRedirect)
+
+  // /index.html and /<dir>/index.html
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/index.html'), 'https://setandsignal.com/')
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/index.html?a=1&b=2'), 'https://setandsignal.com/?a=1&b=2')
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/dir/index.html'), 'https://setandsignal.com/dir/')
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/a/b/index.html?tab=2'), 'https://setandsignal.com/a/b/?tab=2')
+
+  // .html stripping with query preserved
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/pricing.html?a=1'), 'https://setandsignal.com/pricing?a=1')
+  assert.equal(canonicalCleanUrlRedirect('http://localhost:8787/about.html?x=1&y=2'), 'http://localhost:8787/about?x=1&y=2')
+
+  // .dc.html skipped unless stripDcHtml: true
+  assert.equal(canonicalCleanUrlRedirect('https://layout.setandsignal.com/layout-editor.dc.html'), null)
+  assert.equal(
+    canonicalCleanUrlRedirect('https://layout.setandsignal.com/layout-editor.dc.html', { stripDcHtml: true }),
+    'https://layout.setandsignal.com/layout-editor',
+  )
+  assert.equal(
+    canonicalCleanUrlRedirect('https://layout.setandsignal.com/layout-editor.dc.html?event=ev-1', { stripDcHtml: true }),
+    'https://layout.setandsignal.com/layout-editor?event=ev-1',
+  )
+
+  // embed= preserved by default
+  assert.equal(
+    canonicalCleanUrlRedirect('https://layout.setandsignal.com/layout-editor.dc.html?embed=console', { stripDcHtml: true }),
+    null,
+  )
+  assert.equal(
+    canonicalCleanUrlRedirect('https://setandsignal.com/pricing.html?a=1&embed=1'),
+    null,
+  )
+  assert.equal(
+    canonicalCleanUrlRedirect('https://layout.setandsignal.com/layout-editor.dc.html?embed=console', {
+      stripDcHtml: true,
+      preserveEmbed: false,
+    }),
+    'https://layout.setandsignal.com/layout-editor?embed=console',
+  )
+
+  // aliases checked first and preserve query string
+  assert.equal(
+    canonicalCleanUrlRedirect('https://setandsignal.com/old.html?ref=nav', {
+      aliases: { '/old.html': '/new-home' },
+    }),
+    'https://setandsignal.com/new-home?ref=nav',
+  )
+  assert.equal(
+    canonicalCleanUrlRedirect('https://setandsignal.com/settings?tab=billing', {
+      aliases: { '/settings': '/console?view=settings' },
+    }),
+    'https://setandsignal.com/console?view=settings&tab=billing',
+  )
+  // unsafe alias target & prototype keys ignored
+  assert.equal(
+    canonicalCleanUrlRedirect('https://setandsignal.com/toString', {
+      aliases: { '/foo': '/bar' },
+    }),
+    null,
+  )
+  assert.equal(
+    canonicalCleanUrlRedirect('https://setandsignal.com/bad', {
+      aliases: { '/bad': '//evil.example' },
+    }),
+    null,
+  )
+
+  // Skipped prefixes
+  for (const prefix of ['/api/', '/v1/', '/_platform/', '/vendor/', '/assets/', '/embed/', '/well-known/', '/.well-known/']) {
+    assert.equal(canonicalCleanUrlRedirect(`https://setandsignal.com${prefix}foo.html`), null)
+  }
+
+  // Already canonical & malformed
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/'), null)
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/pricing?a=1'), null)
+  assert.equal(canonicalCleanUrlRedirect(''), null)
+  assert.equal(canonicalCleanUrlRedirect('/relative.html'), null)
+  assert.equal(canonicalCleanUrlRedirect('javascript:alert(1)'), null)
+  assert.equal(canonicalCleanUrlRedirect('https://user@setandsignal.com/pricing.html'), null)
+  assert.equal(canonicalCleanUrlRedirect('https://setandsignal.com/pricing.html\r\nInject: 1'), null)
+})
+
+test('TOOLBOX_RIBBON_CSS includes Hub Sync, data-mode pills, and manage-apps styles in dark and light themes', () => {
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('.ss-tb-sync'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('.ss-tb-mode'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('.ss-tb-mode--live'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('.ss-tb-mode--demo'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('.ss-tb-mode--local'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('.ss-tb-pop-manage'))
+})
+
+test('buildToolboxRibbonScript supports setAccount filtering, Hub Sync, syncConnected: false, persistence, and setDataMode', () => {
+  const script = buildToolboxRibbonScript({ defaultAppId: 'opentix', hubOrigin: 'https://setandsignal.com' })
+  assert.doesNotMatch(script, /innerHTML|outerHTML|document\.write/)
+  assert.doesNotMatch(script, /\bnight\b/i)
+  assert.ok(script.includes('ss_toolbox_account'))
+  assert.ok(script.includes('"feature":"ticketing"'))
+  assert.equal(typeof new Function(script), 'function')
+
+  function createEl(tagName: string) {
+    const attrs = new Map<string, string>()
+    const listeners = new Map<string, Array<(e?: any) => void>>()
+    const el: any = {
+      tagName: tagName.toUpperCase(),
+      id: '',
+      className: '',
+      textContent: '',
+      value: '',
+      children: [] as any[],
+      parentNode: null as any,
+      style: {} as Record<string, string>,
+      dataset: {} as Record<string, string>,
+      isContentEditable: false,
+      get firstChild() { return el.children[0] || null },
+      appendChild(ch: any) { ch.parentNode = el; el.children.push(ch); return ch },
+      insertBefore(ch: any, ref: any) {
+        ch.parentNode = el
+        const idx = el.children.indexOf(ref)
+        if (idx >= 0) el.children.splice(idx, 0, ch)
+        else el.children.push(ch)
+        return ch
+      },
+      removeChild(ch: any) {
+        const idx = el.children.indexOf(ch)
+        if (idx >= 0) { el.children.splice(idx, 1); ch.parentNode = null }
+        return ch
+      },
+      setAttribute(k: string, v: string) { attrs.set(k, String(v)) },
+      getAttribute(k: string) { return attrs.has(k) ? attrs.get(k)! : null },
+      removeAttribute(k: string) { attrs.delete(k) },
+      addEventListener(ev: string, fn: (e?: any) => void) {
+        const arr = listeners.get(ev) || []
+        arr.push(fn)
+        listeners.set(ev, arr)
+      },
+      click() {
+        for (const fn of [...(listeners.get('click') || [])]) fn({ target: el, stopPropagation() {} })
+      },
+      focus() {},
+      getBoundingClientRect() { return { left: 100, bottom: 40 } },
+      findAll(pred: (n: any) => boolean): any[] {
+        const out: any[] = []
+        const walk = (n: any) => {
+          for (const ch of n.children) {
+            if (pred(ch)) out.push(ch)
+            walk(ch)
+          }
+        }
+        walk(el)
+        return out
+      },
+      querySelector(sel: string): any { return el.querySelectorAll(sel)[0] || null },
+      querySelectorAll(sel: string): any[] {
+        return el.findAll((n: any) => {
+          if (sel === '[data-ss-tb-hub]') return n.getAttribute('data-ss-tb-hub') !== null
+          if (sel === '[data-ss-tb-tool]') return n.getAttribute('data-ss-tb-tool') !== null
+          if (sel === '.ss-tb-theme') return String(n.className).split(/\s+/).includes('ss-tb-theme')
+          if (sel === '[data-ss-toolbox-ribbon]') return n.getAttribute('data-ss-toolbox-ribbon') !== null
+          return false
+        })
+      },
+    }
+    return el
+  }
+
+  function boot(sharedStore?: Map<string, string>) {
+    const store = sharedStore || new Map<string, string>()
+    const head = createEl('head')
+    const body = createEl('body')
+    const docEl = createEl('html')
+    const docListeners = new Map<string, Array<(e?: any) => void>>()
+    const mockDoc: any = {
+      head,
+      body,
+      documentElement: docEl,
+      readyState: 'complete',
+      currentScript: null,
+      createElement: createEl,
+      getElementById(id: string) { return [...head.children, ...body.children].find((n: any) => n.id === id) || null },
+      querySelector(sel: string) { return body.querySelector(sel) },
+      addEventListener(ev: string, fn: (e?: any) => void) {
+        const arr = docListeners.get(ev) || []
+        arr.push(fn)
+        docListeners.set(ev, arr)
+      },
+      dispatch(ev: string, payload: any) {
+        for (const fn of [...(docListeners.get(ev) || [])]) fn(payload)
+      },
+    }
+    const mockWin: any = {
+      location: { search: '', href: 'https://tickets.setandsignal.com/admin' },
+      innerWidth: 1280,
+      sessionStorage: {
+        getItem: (k: string) => store.has(k) ? store.get(k)! : null,
+        setItem: (k: string, v: string) => { store.set(k, String(v)) },
+        removeItem: (k: string) => { store.delete(k) },
+      },
+      matchMedia: () => ({ matches: false }),
+      dispatchEvent() {},
+    }
+    mockWin.top = mockWin
+    mockWin.self = mockWin
+    new Function('window', 'document', 'CustomEvent', script)(mockWin, mockDoc, class {
+      type: string
+      init?: any
+      constructor(type: string, init?: any) {
+        this.type = type
+        this.init = init
+      }
+    })
+    return { api: mockWin.SSToolboxRibbon, body, mockDoc, store }
+  }
+
+  const env = boot()
+  const nav = () => env.body.children.find((n: any) => n.id === 'ss-toolbox-ribbon')
+  const phaseBtns = () => nav().findAll((n: any) => n.getAttribute('data-ss-tb-phase') !== null)
+  const phaseIds = () => phaseBtns().map((n: any) => n.getAttribute('data-ss-tb-phase'))
+
+  // Default (no account set): all 4 phases shown, Hub link shown, no Hub Sync pill, no mode pill
+  assert.deepEqual(phaseIds(), ['plan', 'sell', 'show', 'close'])
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-hub') !== null).length, 1)
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-sync') !== null).length, 0)
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-mode') !== null).length, 0)
+  assert.equal(env.api.getAccount(), null)
+  assert.equal(env.api.getDataMode(), null)
+
+  // House account via tier: 'house' -> all 4 phases + Hub Sync pill
+  env.api.setAccount({ tier: 'house', enabledApps: ['opentix'], syncConnected: true })
+  assert.deepEqual(phaseIds(), ['plan', 'sell', 'show', 'close'])
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-sync') !== null).length, 1)
+  assert.ok(nav().findAll((n: any) => n.getAttribute('data-ss-tb-sync') !== null)[0].textContent.includes('Hub Sync'))
+  assert.ok(env.store.get('ss_toolbox_account')?.includes('"tier":"house"'))
+
+  // House account via enabledApps: ['*'] and via isHouseOperator: true
+  env.api.setAccount({ enabledApps: ['*'] })
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-sync') !== null).length, 1)
+  env.api.setAccount({ isHouseOperator: true, enabledApps: ['door'] })
+  assert.deepEqual(phaseIds(), ['plan', 'sell', 'show', 'close'])
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-sync') !== null).length, 1)
+
+  // Subset account with enabledApps -> filters phases, keeps currentAppId ('opentix'), hides empty phases, shows + Manage apps
+  env.api.setAccount({ tier: 'pro', enabledApps: ['door'], syncConnected: true })
+  assert.deepEqual(phaseIds(), ['sell', 'show']) // plan & close hidden (0 visible tools)
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-sync') !== null).length, 0)
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-hub') !== null).length, 1)
+
+  // Inline quick-hops inside active phase ('sell') should have 0 siblings since only 'opentix' is enabled in 'sell'
+  assert.equal(nav().findAll((n: any) => String(n.className).includes('ss-tb-inline-link')).length, 0)
+
+  // Open 'sell' popover -> only opentix + Manage apps link
+  phaseBtns()[0].click()
+  const pop = env.body.children.find((n: any) => n.className === 'ss-tb-pop')
+  assert.ok(pop)
+  const popTools = pop.findAll((n: any) => n.getAttribute('data-ss-tb-tool') !== null).map((n: any) => n.getAttribute('data-ss-tb-tool'))
+  assert.deepEqual(popTools, ['opentix'])
+  const manageLink = pop.findAll((n: any) => n.getAttribute('data-ss-tb-manage') !== null)[0]
+  assert.ok(manageLink)
+  assert.equal(manageLink.textContent, '+ Manage apps')
+  assert.equal(manageLink.getAttribute('href'), 'https://setandsignal.com/console?view=settings')
+
+  // Palette also filtered to hub + opentix + door
+  env.mockDoc.dispatch('keydown', { key: 'k', ctrlKey: true, target: env.body, preventDefault() {} })
+  const palette = env.body.children.find((n: any) => n.className === 'ss-tb-palette')
+  const palTools = palette.findAll((n: any) => n.getAttribute('data-ss-tb-tool') !== null).map((n: any) => n.getAttribute('data-ss-tb-tool'))
+  assert.deepEqual(palTools, ['hub', 'opentix', 'door'])
+  env.mockDoc.dispatch('keydown', { key: 'Escape', target: env.body })
+
+  // Features-based filtering (no enabledApps array)
+  env.api.setAccount({ tier: 'custom', features: { stage: false, console: false, advance: false, close: false, clips: false, darkroom: false, ticketing: true, studio: false, social: false, qr: false, sponsors: false, partners: false, songappeal: false, retail: false, booth: false } })
+  assert.deepEqual(phaseIds(), ['sell', 'show', 'close']) // ticketing tools: opentix (sell), door (show), settlement (close)
+
+  // Persistence across reload
+  const reloaded = boot(env.store)
+  assert.deepEqual(
+    reloaded.body.children.find((n: any) => n.id === 'ss-toolbox-ribbon')
+      .findAll((n: any) => n.getAttribute('data-ss-tb-phase') !== null)
+      .map((n: any) => n.getAttribute('data-ss-tb-phase')),
+    ['sell', 'show', 'close'],
+  )
+
+  // syncConnected: false hides ← Hub link & Hub palette item
+  env.api.setAccount({ tier: 'pro', enabledApps: ['opentix'], syncConnected: false })
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-hub') !== null).length, 0)
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-sync') !== null).length, 0)
+  assert.equal(nav().findAll((n: any) => String(n.className).includes('ss-tb-brand')).length, 1)
+  env.mockDoc.dispatch('keydown', { key: 'k', ctrlKey: true, target: env.body, preventDefault() {} })
+  const palNoHub = env.body.children.find((n: any) => n.className === 'ss-tb-palette')
+  assert.deepEqual(
+    palNoHub.findAll((n: any) => n.getAttribute('data-ss-tb-tool') !== null).map((n: any) => n.getAttribute('data-ss-tb-tool')),
+    ['opentix'],
+  )
+  env.mockDoc.dispatch('keydown', { key: 'Escape', target: env.body })
+
+  // clearAccount restores all 4 phases & Hub link
+  env.api.clearAccount()
+  assert.deepEqual(phaseIds(), ['plan', 'sell', 'show', 'close'])
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-hub') !== null).length, 1)
+
+  // setDataMode: live / demo / local / custom label / null, positioned to the left of ⌘K
+  const assertMode = (expectedMode: string, expectedText: string, expectedCls: string) => {
+    const right = nav().findAll((n: any) => n.className === 'ss-tb-right')[0]
+    assert.ok(right)
+    const modeIdx = right.children.findIndex((n: any) => n.getAttribute('data-ss-tb-mode') === expectedMode)
+    const kbdIdx = right.children.findIndex((n: any) => n.className === 'ss-tb-kbd')
+    assert.ok(modeIdx >= 0 && modeIdx < kbdIdx, 'mode pill must be left of ⌘K')
+    const pill = right.children[modeIdx]
+    assert.equal(pill.getAttribute('role'), 'status')
+    assert.ok(pill.className.includes(expectedCls))
+    assert.equal(pill.textContent, expectedText)
+  }
+
+  env.api.setDataMode('live')
+  assertMode('live', '● LIVE', 'ss-tb-mode--live')
+  assert.deepEqual(env.api.getDataMode(), { mode: 'live', label: 'LIVE' })
+
+  env.api.setDataMode('demo')
+  assertMode('demo', '▲ DEMO DATA', 'ss-tb-mode--demo')
+
+  env.api.setDataMode('local')
+  assertMode('local', '○ LOCAL DRAFT', 'ss-tb-mode--local')
+
+  env.api.setDataMode('demo', 'SAMPLE CALCULATOR')
+  assertMode('demo', '▲ SAMPLE CALCULATOR', 'ss-tb-mode--demo')
+  assert.deepEqual(env.api.getDataMode(), { mode: 'demo', label: 'SAMPLE CALCULATOR' })
+
+  env.api.setDataMode('live', 'DOOR PAIRED')
+  assertMode('live', '● DOOR PAIRED', 'ss-tb-mode--live')
+
+  env.api.setDataMode('bogus' as any)
+  assert.deepEqual(env.api.getDataMode(), { mode: 'live', label: 'DOOR PAIRED' })
+
+  env.api.setDataMode(null)
+  assert.equal(env.api.getDataMode(), null)
+  assert.equal(nav().findAll((n: any) => n.getAttribute('data-ss-tb-mode') !== null).length, 0)
 })
