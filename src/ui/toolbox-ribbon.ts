@@ -76,6 +76,15 @@ export const TOOLBOX_RIBBON_CSS = `
   --ss-tb-muted: #A1A1AA;
   --ss-tb-accent: #FF6600;
   --ss-tb-accent-soft: rgba(255, 102, 0, 0.14);
+  --ss-tb-live-fg: #4ADE80;
+  --ss-tb-live-bg: rgba(34, 197, 94, 0.14);
+  --ss-tb-live-border: rgba(74, 222, 128, 0.38);
+  --ss-tb-demo-fg: #FBBF24;
+  --ss-tb-demo-bg: rgba(245, 158, 11, 0.18);
+  --ss-tb-demo-border: rgba(251, 191, 36, 0.5);
+  --ss-tb-local-fg: #D4D4D8;
+  --ss-tb-local-bg: rgba(161, 161, 170, 0.12);
+  --ss-tb-local-border: rgba(161, 161, 170, 0.32);
   --ss-tb-backdrop: rgba(5, 7, 10, 0.7);
   --ss-tb-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
   --ss-tb-font: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -94,6 +103,15 @@ html[data-ss-theme="dark"] .ss-tb-palette {
   --ss-tb-muted: #A1A1AA;
   --ss-tb-accent: #FF6600;
   --ss-tb-accent-soft: rgba(255, 102, 0, 0.14);
+  --ss-tb-live-fg: #4ADE80;
+  --ss-tb-live-bg: rgba(34, 197, 94, 0.14);
+  --ss-tb-live-border: rgba(74, 222, 128, 0.38);
+  --ss-tb-demo-fg: #FBBF24;
+  --ss-tb-demo-bg: rgba(245, 158, 11, 0.18);
+  --ss-tb-demo-border: rgba(251, 191, 36, 0.5);
+  --ss-tb-local-fg: #D4D4D8;
+  --ss-tb-local-bg: rgba(161, 161, 170, 0.12);
+  --ss-tb-local-border: rgba(161, 161, 170, 0.32);
   --ss-tb-backdrop: rgba(5, 7, 10, 0.7);
   --ss-tb-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
 }
@@ -111,6 +129,15 @@ html[data-ss-theme="light"] .ss-tb-palette {
   --ss-tb-muted: #52525B;
   --ss-tb-accent: #D94F04;
   --ss-tb-accent-soft: rgba(217, 79, 4, 0.11);
+  --ss-tb-live-fg: #15803D;
+  --ss-tb-live-bg: rgba(21, 128, 61, 0.1);
+  --ss-tb-live-border: rgba(21, 128, 61, 0.32);
+  --ss-tb-demo-fg: #92400E;
+  --ss-tb-demo-bg: rgba(245, 158, 11, 0.22);
+  --ss-tb-demo-border: rgba(180, 83, 9, 0.45);
+  --ss-tb-local-fg: #3F3F46;
+  --ss-tb-local-bg: rgba(63, 63, 70, 0.08);
+  --ss-tb-local-border: rgba(63, 63, 70, 0.24);
   --ss-tb-backdrop: rgba(24, 24, 27, 0.36);
   --ss-tb-shadow: 0 14px 36px rgba(24, 24, 27, 0.14);
 }
@@ -129,6 +156,15 @@ html[data-ss-theme="light"] .ss-tb-palette {
     --ss-tb-muted: #52525B;
     --ss-tb-accent: #D94F04;
     --ss-tb-accent-soft: rgba(217, 79, 4, 0.11);
+    --ss-tb-live-fg: #15803D;
+    --ss-tb-live-bg: rgba(21, 128, 61, 0.1);
+    --ss-tb-live-border: rgba(21, 128, 61, 0.32);
+    --ss-tb-demo-fg: #92400E;
+    --ss-tb-demo-bg: rgba(245, 158, 11, 0.22);
+    --ss-tb-demo-border: rgba(180, 83, 9, 0.45);
+    --ss-tb-local-fg: #3F3F46;
+    --ss-tb-local-bg: rgba(63, 63, 70, 0.08);
+    --ss-tb-local-border: rgba(63, 63, 70, 0.24);
     --ss-tb-backdrop: rgba(24, 24, 27, 0.36);
     --ss-tb-shadow: 0 14px 36px rgba(24, 24, 27, 0.14);
   }
@@ -238,6 +274,59 @@ html[data-ss-theme="light"] .ss-tb-palette {
 .ss-tb-hub:hover {
   background: var(--ss-tb-surface-hover);
   border-color: var(--ss-tb-border-strong);
+}
+
+.ss-tb-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--ss-tb-live-border);
+  background: var(--ss-tb-live-bg);
+  color: var(--ss-tb-live-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ss-tb-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--ss-tb-border);
+  background: var(--ss-tb-surface);
+  color: var(--ss-tb-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ss-tb-mode--live {
+  color: var(--ss-tb-live-fg);
+  background: var(--ss-tb-live-bg);
+  border-color: var(--ss-tb-live-border);
+}
+
+.ss-tb-mode--demo {
+  color: var(--ss-tb-demo-fg);
+  background: var(--ss-tb-demo-bg);
+  border-color: var(--ss-tb-demo-border);
+}
+
+.ss-tb-mode--local {
+  color: var(--ss-tb-local-fg);
+  background: var(--ss-tb-local-bg);
+  border-color: var(--ss-tb-local-border);
 }
 
 .ss-tb-ev {
@@ -482,6 +571,26 @@ html[data-ss-theme="light"] .ss-tb-palette {
   color: var(--ss-tb-muted);
 }
 
+.ss-tb-pop-manage {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 7px 8px 5px;
+  border-top: 1px solid var(--ss-tb-border);
+  border-radius: 0 0 6px 6px;
+  color: var(--ss-tb-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ss-tb-pop-manage:hover {
+  background: var(--ss-tb-surface-hover);
+  color: var(--ss-tb-ink);
+}
+
 .ss-tb-palette {
   position: fixed;
   inset: 0;
@@ -680,6 +789,7 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
         phase: app.phase,
         baseUrl: app.baseUrl,
         shortNote: app.shortNote,
+        feature: app.feature || '',
         internalPath: app.internalPath ? true : false,
       })),
     })),
@@ -708,7 +818,13 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
 
   var CTX_KEY = 'ss_toolbox_ctx';
   var THEME_KEY = 'ss_toolbox_theme';
+  var ACCT_KEY = 'ss_toolbox_account';
   var STYLE_ID = 'ss-toolbox-ribbon-css';
+  var MODE_DEFAULTS = {
+    live: { symbol: '\\u25cf', label: 'LIVE' },
+    demo: { symbol: '\\u25b2', label: 'DEMO DATA' },
+    local: { symbol: '\\u25cb', label: 'LOCAL DRAFT' }
+  };
   var FULL_IDS = { advance: 1, sponsors: 1, settlement: 1, openstudio: 1, 'qr-studio': 1 };
   var MINIMAL_IDS = {
     door: 1, opentix: 1, 'clips-desk': 1, darkroom: 1, 'run-of-show': 1,
@@ -1022,6 +1138,108 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
     head.appendChild(style);
   }
 
+  function normalizeAccount(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var tier = cleanStr(raw.tier).toLowerCase();
+    var enabledApps = null;
+    if (Array.isArray(raw.enabledApps)) {
+      enabledApps = [];
+      for (var i = 0; i < raw.enabledApps.length; i++) {
+        var entry = cleanStr(raw.enabledApps[i]);
+        if (entry) enabledApps.push(entry);
+      }
+    }
+    var features = null;
+    if (raw.features && typeof raw.features === 'object' && !Array.isArray(raw.features)) {
+      features = {};
+      var keys = Object.keys(raw.features);
+      for (var k = 0; k < keys.length; k++) {
+        var key = cleanStr(keys[k]);
+        if (key) features[key] = raw.features[keys[k]] !== false;
+      }
+    }
+    var syncConnected = typeof raw.syncConnected === 'boolean' ? raw.syncConnected : null;
+    var isHouseOperator = raw.isHouseOperator === true;
+    return {
+      tier: tier,
+      enabledApps: enabledApps,
+      features: features,
+      syncConnected: syncConnected,
+      isHouseOperator: isHouseOperator
+    };
+  }
+
+  function cloneAccount(acct) {
+    if (!acct) return null;
+    var featuresCopy = null;
+    if (acct.features) {
+      featuresCopy = {};
+      var keys = Object.keys(acct.features);
+      for (var k = 0; k < keys.length; k++) {
+        featuresCopy[keys[k]] = acct.features[keys[k]];
+      }
+    }
+    return {
+      tier: acct.tier,
+      enabledApps: acct.enabledApps ? acct.enabledApps.slice() : null,
+      features: featuresCopy,
+      syncConnected: acct.syncConnected,
+      isHouseOperator: acct.isHouseOperator
+    };
+  }
+
+  var currentAccount = null;
+  var rawStoredAcct = readStorage(ACCT_KEY);
+  if (rawStoredAcct) {
+    try {
+      currentAccount = normalizeAccount(JSON.parse(rawStoredAcct));
+    } catch (e) {}
+  }
+
+  var currentDataMode = null;
+
+  function isHouseAccount(acct) {
+    if (!acct) return false;
+    if (acct.tier === 'house' || acct.isHouseOperator === true) return true;
+    if (Array.isArray(acct.enabledApps) && acct.enabledApps.indexOf('*') !== -1) return true;
+    return false;
+  }
+
+  function isHubVisible() {
+    if (!currentAccount) return true;
+    return currentAccount.syncConnected !== false;
+  }
+
+  function isSyncPillVisible() {
+    return isHouseAccount(currentAccount) && isHubVisible();
+  }
+
+  function isToolVisible(app) {
+    if (!app) return false;
+    if (!currentAccount) return true;
+    if (isHouseAccount(currentAccount)) return true;
+    if (app.id === appId) return true;
+    if (Array.isArray(currentAccount.enabledApps)) {
+      return currentAccount.enabledApps.indexOf(app.id) !== -1;
+    }
+    if (currentAccount.features) {
+      if (app.feature && Object.prototype.hasOwnProperty.call(currentAccount.features, app.feature)) {
+        return currentAccount.features[app.feature] !== false;
+      }
+      return true;
+    }
+    return true;
+  }
+
+  function getVisiblePhaseApps(phase) {
+    var out = [];
+    if (!phase || !phase.apps) return out;
+    for (var i = 0; i < phase.apps.length; i++) {
+      if (isToolVisible(phase.apps[i])) out.push(phase.apps[i]);
+    }
+    return out;
+  }
+
   function clearEl(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
   }
@@ -1064,8 +1282,9 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
     head.textContent = phase.label;
     pop.appendChild(head);
 
-    for (var i = 0; i < phase.apps.length; i++) {
-      var app = phase.apps[i];
+    var visibleApps = getVisiblePhaseApps(phase);
+    for (var i = 0; i < visibleApps.length; i++) {
+      var app = visibleApps[i];
       var isAct = app.id === appId;
       var a = document.createElement('a');
       a.className = isAct ? 'ss-tb-pop-item is-active' : 'ss-tb-pop-item';
@@ -1101,6 +1320,21 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
       pop.appendChild(a);
     }
 
+    if (currentAccount && !isHouseAccount(currentAccount)) {
+      var manageHref = sanitizeHref(hubOrigin + '/console?view=settings') || 'https://setandsignal.com/console?view=settings';
+      var manage = document.createElement('a');
+      manage.className = 'ss-tb-pop-manage';
+      manage.setAttribute('href', manageHref);
+      manage.setAttribute('target', '_self');
+      manage.setAttribute('role', 'menuitem');
+      manage.setAttribute('data-ss-tb-manage', '');
+      manage.textContent = '+ Manage apps';
+      manage.addEventListener('click', function () {
+        closePopover();
+      });
+      pop.appendChild(manage);
+    }
+
     document.body.appendChild(pop);
     popEl = pop;
 
@@ -1126,13 +1360,15 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
   }
 
   function getPaletteEntries() {
-    var list = [
-      { id: 'hub', label: 'Hub Console', shortNote: 'All events & overview', tag: 'HUB' }
-    ];
+    var list = [];
+    if (isHubVisible()) {
+      list.push({ id: 'hub', label: 'Hub Console', shortNote: 'All events & overview', tag: 'HUB' });
+    }
     for (var i = 0; i < PHASES.length; i++) {
       var ph = PHASES[i];
-      for (var j = 0; j < ph.apps.length; j++) {
-        var ap = ph.apps[j];
+      var visible = getVisiblePhaseApps(ph);
+      for (var j = 0; j < visible.length; j++) {
+        var ap = visible[j];
         list.push({ id: ap.id, label: ap.label, shortNote: ap.shortNote, tag: ph.shortTag });
       }
     }
@@ -1342,13 +1578,23 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
     brand.textContent = '[S&S]';
     left.appendChild(brand);
 
-    var hubLink = document.createElement('a');
-    hubLink.className = 'ss-tb-hub';
-    hubLink.setAttribute('href', buildHubHref());
-    hubLink.setAttribute('target', '_self');
-    hubLink.setAttribute('data-ss-tb-hub', '');
-    hubLink.textContent = '\\u2190 Hub';
-    left.appendChild(hubLink);
+    if (isHubVisible()) {
+      var hubLink = document.createElement('a');
+      hubLink.className = 'ss-tb-hub';
+      hubLink.setAttribute('href', buildHubHref());
+      hubLink.setAttribute('target', '_self');
+      hubLink.setAttribute('data-ss-tb-hub', '');
+      hubLink.textContent = '\\u2190 Hub';
+      left.appendChild(hubLink);
+    }
+
+    if (isSyncPillVisible()) {
+      var syncPill = document.createElement('span');
+      syncPill.className = 'ss-tb-sync';
+      syncPill.setAttribute('data-ss-tb-sync', '');
+      syncPill.textContent = '\\u25cf Hub Sync';
+      left.appendChild(syncPill);
+    }
 
     var evTitle = stateCtx.title || stateCtx.id;
     if (evTitle) {
@@ -1392,6 +1638,8 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
     var activePhaseObj = null;
     for (var i = 0; i < PHASES.length; i++) {
       (function (phase) {
+        var visibleInPhase = getVisiblePhaseApps(phase);
+        if (!visibleInPhase.length) return;
         var isAct = activePhaseId === phase.id;
         if (isAct) activePhaseObj = phase;
         var btn = document.createElement('button');
@@ -1409,27 +1657,40 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
       })(PHASES[i]);
     }
 
-    if (activePhaseObj && activePhaseObj.apps && activePhaseObj.apps.length > 1) {
-      var inline = document.createElement('div');
-      inline.className = 'ss-tb-inline';
-      var shown = 0;
-      for (var s = 0; s < activePhaseObj.apps.length && shown < 3; s++) {
-        var sib = activePhaseObj.apps[s];
-        if (sib.id === appId) continue;
-        var slink = document.createElement('a');
-        slink.className = 'ss-tb-inline-link';
-        slink.setAttribute('href', buildHref(sib.id));
-        slink.setAttribute('target', '_self');
-        slink.setAttribute('data-ss-tb-tool', sib.id);
-        slink.textContent = sib.label;
-        inline.appendChild(slink);
-        shown++;
+    if (activePhaseObj) {
+      var activeVisible = getVisiblePhaseApps(activePhaseObj);
+      if (activeVisible.length > 1) {
+        var inline = document.createElement('div');
+        inline.className = 'ss-tb-inline';
+        var shown = 0;
+        for (var s = 0; s < activeVisible.length && shown < 3; s++) {
+          var sib = activeVisible[s];
+          if (sib.id === appId) continue;
+          var slink = document.createElement('a');
+          slink.className = 'ss-tb-inline-link';
+          slink.setAttribute('href', buildHref(sib.id));
+          slink.setAttribute('target', '_self');
+          slink.setAttribute('data-ss-tb-tool', sib.id);
+          slink.textContent = sib.label;
+          inline.appendChild(slink);
+          shown++;
+        }
+        if (shown > 0) center.appendChild(inline);
       }
-      if (shown > 0) center.appendChild(inline);
     }
 
     var right = document.createElement('div');
     right.className = 'ss-tb-right';
+
+    if (currentDataMode && MODE_DEFAULTS[currentDataMode.mode]) {
+      var def = MODE_DEFAULTS[currentDataMode.mode];
+      var modePill = document.createElement('span');
+      modePill.className = 'ss-tb-mode ss-tb-mode--' + currentDataMode.mode;
+      modePill.setAttribute('role', 'status');
+      modePill.setAttribute('data-ss-tb-mode', currentDataMode.mode);
+      modePill.textContent = def.symbol + ' ' + currentDataMode.label;
+      right.appendChild(modePill);
+    }
 
     var kbdBtn = document.createElement('button');
     kbdBtn.className = 'ss-tb-kbd';
@@ -1513,6 +1774,54 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
     return getContext();
   }
 
+  function getAccount() {
+    return cloneAccount(currentAccount);
+  }
+
+  function setAccount(acct) {
+    if (acct === null || acct === undefined) {
+      return clearAccount();
+    }
+    var normalized = normalizeAccount(acct);
+    if (!normalized) return getAccount();
+    currentAccount = normalized;
+    writeStorage(ACCT_KEY, JSON.stringify(normalized));
+    renderRibbon();
+    if (paletteList && paletteInput) {
+      renderPaletteItems(paletteInput.value);
+    }
+    return getAccount();
+  }
+
+  function clearAccount() {
+    currentAccount = null;
+    removeStorage(ACCT_KEY);
+    renderRibbon();
+    if (paletteList && paletteInput) {
+      renderPaletteItems(paletteInput.value);
+    }
+    return null;
+  }
+
+  function getDataMode() {
+    if (!currentDataMode) return null;
+    return { mode: currentDataMode.mode, label: currentDataMode.label };
+  }
+
+  function setDataMode(mode, label) {
+    if (mode === null || mode === undefined || mode === '') {
+      currentDataMode = null;
+      renderRibbon();
+      return null;
+    }
+    var cleanMode = cleanStr(mode).toLowerCase();
+    if (!MODE_DEFAULTS[cleanMode]) return getDataMode();
+    var cleanLabel = cleanStr(label) || MODE_DEFAULTS[cleanMode].label;
+    currentDataMode = { mode: cleanMode, label: cleanLabel };
+    renderRibbon();
+    return getDataMode();
+  }
+
   function setTheme(nextTheme) {
     var clean = sanitizeTheme(nextTheme);
     if (!clean) return currentTheme;
@@ -1581,6 +1890,11 @@ export function buildToolboxRibbonScript(options?: ToolboxRibbonScriptOptions): 
     getContext: getContext,
     setContext: setContext,
     clearContext: clearContext,
+    getAccount: getAccount,
+    setAccount: setAccount,
+    clearAccount: clearAccount,
+    getDataMode: getDataMode,
+    setDataMode: setDataMode,
     buildHref: buildHref,
     openPalette: openPalette,
     setTheme: setTheme,
