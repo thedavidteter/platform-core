@@ -31,6 +31,7 @@ export interface AccessibleDialogOptions {
   bodyHtml: string
   closeLabel?: string
   open?: boolean
+  closedBy?: 'any' | 'closerequest' | 'none'
 }
 
 export const FOCUSABLE_SELECTOR =
@@ -247,6 +248,58 @@ export const UI_CRAFT_CSS = `
   background-color: var(--ss-ui-surface, #ffffff);
   color: var(--ss-ui-ink, #17150f);
   padding: var(--ss-space-6);
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease,
+    overlay 0.18s,
+    display 0.18s;
+  transition-behavior: allow-discrete;
+}
+
+.ss-dialog:open,
+.ss-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@starting-style {
+  .ss-dialog:open,
+  .ss-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.ss-dialog::backdrop {
+  background: rgba(17, 17, 16, 0);
+  transition:
+    background-color 0.18s ease,
+    overlay 0.18s,
+    display 0.18s;
+  transition-behavior: allow-discrete;
+}
+
+.ss-dialog:open::backdrop,
+.ss-dialog[open]::backdrop {
+  background: rgba(17, 17, 16, 0.54);
+}
+
+@starting-style {
+  .ss-dialog:open::backdrop,
+  .ss-dialog[open]::backdrop {
+    background: rgba(17, 17, 16, 0);
+  }
 }
 
 .ss-dialog__header {
@@ -260,6 +313,7 @@ export const UI_CRAFT_CSS = `
 @media (prefers-reduced-motion: reduce) {
   .ss-toast,
   .ss-dialog,
+  .ss-dialog::backdrop,
   .ss-btn-primary-solid,
   .ss-btn-ghost {
     transition: none;
@@ -299,10 +353,11 @@ export function renderToastRegionHtml(id = 'ss-toast-region'): string {
   return `<div id="${escapeHtml(id)}" class="ss-toast-region" role="status" aria-live="polite" aria-atomic="false"></div>`
 }
 
-/** Render an accessible dialog shell with labelled close button and Escape hook. */
+/** Render an accessible native dialog shell with light-dismiss closedby, labelled close button, and Escape hook. */
 export function renderAccessibleDialogHtml(opts: AccessibleDialogOptions): string {
   const titleId = `${opts.id}-title`
   const closeLabel = opts.closeLabel || 'Close dialog'
   const openAttr = opts.open ? ' open' : ''
-  return `<dialog id="${escapeHtml(opts.id)}" class="ss-dialog" role="dialog" aria-modal="true" aria-labelledby="${escapeHtml(titleId)}"${openAttr}><div class="ss-dialog__header"><h2 id="${escapeHtml(titleId)}" class="ss-empty-state__title">${escapeHtml(opts.title)}</h2><button type="button" class="ss-btn-ghost ss-touch" data-ss-dialog-close aria-label="${escapeHtml(closeLabel)}">&times;</button></div><div class="ss-dialog__body">${opts.bodyHtml}</div></dialog>`
+  const closedBy = opts.closedBy === 'closerequest' || opts.closedBy === 'none' ? opts.closedBy : 'any'
+  return `<dialog id="${escapeHtml(opts.id)}" class="ss-dialog" closedby="${closedBy}" aria-labelledby="${escapeHtml(titleId)}"${openAttr}><div class="ss-dialog__header"><h2 id="${escapeHtml(titleId)}" class="ss-empty-state__title">${escapeHtml(opts.title)}</h2><button type="button" class="ss-btn-ghost ss-touch" data-ss-dialog-close aria-label="${escapeHtml(closeLabel)}">&times;</button></div><div class="ss-dialog__body">${opts.bodyHtml}</div></dialog>`
 }

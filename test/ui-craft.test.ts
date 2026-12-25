@@ -55,8 +55,10 @@ test('renderToastRegionHtml, buildToastPayload, and renderAccessibleDialogHtml w
     bodyHtml: '<p>Body</p>',
     closeLabel: 'Close cue editor',
   })
-  assert.ok(dialog.includes('role="dialog"'))
-  assert.ok(dialog.includes('aria-modal="true"'))
+  assert.ok(dialog.includes('<dialog id="dlg-1"'))
+  assert.ok(dialog.includes('closedby="any"'))
+  assert.ok(!dialog.includes('role="dialog"'))
+  assert.ok(!dialog.includes('aria-modal="true"'))
   assert.ok(dialog.includes('aria-labelledby="dlg-1-title"'))
   assert.ok(dialog.includes('Edit &lt;Cue&gt;'))
   assert.ok(dialog.includes('aria-label="Close cue editor"'))
@@ -68,11 +70,15 @@ test('renderToastRegionHtml, buildToastPayload, and renderAccessibleDialogHtml w
   assert.ok(FOCUSABLE_SELECTOR.includes('button:not([disabled])'))
 })
 
-test('UI_CRAFT_CSS enforces 44px touch targets, tabular-nums, focus-visible, and table wrappers', () => {
+test('UI_CRAFT_CSS enforces 44px touch targets, tabular-nums, focus-visible, table wrappers, and modern dialog transitions', () => {
   assert.ok(UI_CRAFT_CSS.includes('--ss-touch-min: 44px'))
   assert.ok(UI_CRAFT_CSS.includes('font-variant-numeric: tabular-nums'))
   assert.ok(UI_CRAFT_CSS.includes(':focus-visible'))
   assert.ok(UI_CRAFT_CSS.includes('.ss-table-wrap'))
   assert.ok(UI_CRAFT_CSS.includes('overflow-x: auto'))
   assert.ok(UI_CRAFT_CSS.includes('prefers-reduced-motion'))
+  assert.ok(UI_CRAFT_CSS.includes('dialog:modal'))
+  assert.ok(UI_CRAFT_CSS.includes('overscroll-behavior: contain'))
+  assert.ok(UI_CRAFT_CSS.includes('@starting-style'))
+  assert.ok(UI_CRAFT_CSS.includes('transition-behavior: allow-discrete'))
 })

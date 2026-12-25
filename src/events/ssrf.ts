@@ -165,25 +165,19 @@ async function queryDoh(
   timeoutMs: number,
 ): Promise<string[]> {
   const qUrl = `${dohEndpoint}?name=${encodeURIComponent(hostname)}&type=${type}`
-  const ac = new AbortController()
-  const timer = setTimeout(() => ac.abort(), timeoutMs)
-  try {
-    const res = await fetcher(qUrl, {
-      method: 'GET',
-      headers: { Accept: 'application/dns-json' },
-      redirect: 'manual',
-      signal: ac.signal,
-    })
-    if (!res.ok) return []
-    const json = (await res.json()) as { Answer?: Array<{ type?: number; data?: string }> }
-    const wantType = type === 'A' ? 1 : 28
-    return (Array.isArray(json.Answer) ? json.Answer : [])
-      .filter((a) => a && a.type === wantType && typeof a.data === 'string')
-      .map((a) => String(a.data).trim())
-      .filter(Boolean)
-  } finally {
-    clearTimeout(timer)
-  }
+  const res = await fetcher(qUrl, {
+    method: 'GET',
+    headers: { Accept: 'application/dns-json' },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (!res.ok) return []
+  const json = (await res.json()) as { Answer?: Array<{ type?: number; data?: string }> }
+  const wantType = type === 'A' ? 1 : 28
+  return (Array.isArray(json.Answer) ? json.Answer : [])
+    .filter((a) => a && a.type === wantType && typeof a.data === 'string')
+    .map((a) => String(a.data).trim())
+    .filter(Boolean)
 }
 
 /**

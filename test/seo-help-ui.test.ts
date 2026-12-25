@@ -113,6 +113,7 @@ test('seo/head generates canonical URL, OG/Twitter tags, and escaped JSON-LD', (
     siteName: 'OpenTix',
     jsonLd: [appLd, faqLd, { evil: '</script>' }],
   })
+  assert.match(head, /<meta name="color-scheme" content="light dark">/)
   assert.match(head, /<link rel="canonical" href="https:\/\/tickets\.setandsignal\.com\/about">/)
   assert.match(head, /<meta property="og:image" content="https:\/\/tickets\.setandsignal\.com\/og-card\.png">/)
   assert.match(head, /<meta property="og:image:width" content="1200">/)
@@ -208,6 +209,18 @@ test('ui/resilience exports CSS, HTML primitives, and verbatim SS_UI_JS === ss-u
     '.ss-ftu-steps',
     'prefers-color-scheme: dark',
     'prefers-reduced-motion: reduce',
+    'color-scheme: light dark',
+    'interpolate-size: allow-keywords',
+    '@view-transition',
+    'text-wrap: balance',
+    'text-wrap: pretty',
+    ':user-invalid',
+    'field-sizing: content',
+    'scrollbar-color:',
+    '@supports not (scrollbar-color: auto)',
+    'content-visibility: auto',
+    'container-type: inline-size',
+    '100cqi',
   ]) {
     assert.ok(UI_RESILIENCE_CSS.includes(token), `Missing CSS token: ${token}`)
   }
@@ -361,11 +374,20 @@ test('ss-ui.js runtime mutates DOM cleanly without innerHTML', () => {
       onRetry: () => { retried = true },
     })
     assert.equal(banner.getAttribute('role'), 'alert')
+    assert.equal(alertHost.getAttribute('role'), 'alert')
+    assert.equal(alertHost.getAttribute('aria-live'), 'assertive')
     const btn = banner.querySelector('.ss-alert-retry')
     btn.click()
     assert.equal(retried, true)
     SSUI.clearAlert(alertHost)
     assert.equal(alertHost.children.length, 0)
+    assert.equal(alertHost.getAttribute('role'), 'alert')
+
+    assert.equal(SSUI.isImeComposing({ isComposing: true }), true)
+    assert.equal(SSUI.isImeComposing({ nativeEvent: { isComposing: true } }), true)
+    assert.equal(SSUI.isImeComposing({ keyCode: 229 }), true)
+    assert.equal(SSUI.isImeComposing({ isComposing: false, keyCode: 13 }), false)
+    assert.equal(typeof SSUI.bindLightDismiss, 'function')
 
     const ftuHost = createMockElement('div')
     const card = SSUI.renderFtu(ftuHost, {
