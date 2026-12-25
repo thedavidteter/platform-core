@@ -1,0 +1,1 @@
+{ "id": "social-engine-wp", "appId": "social-engine", "displayName": "Social Engine Embed", "shortcode": "social_engine", "defaultOrigin": "https://social.setandsignal.com", "defaultPath": "/about", "description": "Embed double opt-in newsletter signups and organic social tools in WordPress." }

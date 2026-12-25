@@ -1,0 +1,18 @@
+{
+  "id": "setandsignal-ecosystem",
+  "name": "Set & Signal Ecosystem",
+  "shortname": "setandsignal",
+  "description": "Control Run of Show cues, DMX-God scenes/blackout, Song Appeal queue, and Together Please shutter from Bitfocus Companion / Stream Deck.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "https://github.com/thedavidteter/platform-core",
+  "runtime": {
+    "type": "node18",
+    "api": "nodejs-ipc",
+    "apiVersion": "1.0.0",
+    "entrypoint": "index.js"
+  },
+  "manufacturer": "Set & Signal",
+  "products": ["Run of Show", "DMX-God", "Song Appeal", "Together, Please"],
+  "keywords": ["lighting", "dmx", "run-of-show", "dj", "photobooth", "live-events"]
+}

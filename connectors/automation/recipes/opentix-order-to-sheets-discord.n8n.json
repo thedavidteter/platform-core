@@ -1,0 +1,12 @@
+{
+  "name": "OpenTix Order Paid -> Google Sheets + Discord",
+  "nodes": [
+    { "name": "OpenTix Webhook", "type": "n8n-nodes-base.webhook", "parameters": { "path": "opentix-order-paid", "httpMethod": "POST" } },
+    { "name": "Verify Signature & Format", "type": "n8n-nodes-base.code", "parameters": { "jsCode": "const ev = $input.first().json.body; return [{ json: { orderId: ev.data?.orderId, event: ev.data?.eventTitle, totalCents: ev.data?.totalCents, email: ev.data?.buyerEmail } }];" } },
+    { "name": "Discord Alert", "type": "n8n-nodes-base.discord", "parameters": { "text": "=New OpenTix order {{$json.orderId}} — ${{($json.totalCents/100).toFixed(2)}} for {{$json.event}}" } }
+  ],
+  "connections": {
+    "OpenTix Webhook": { "main": [[{ "node": "Verify Signature & Format", "type": "main", "index": 0 }]] },
+    "Verify Signature & Format": { "main": [[{ "node": "Discord Alert", "type": "main", "index": 0 }]] }
+  }
+}

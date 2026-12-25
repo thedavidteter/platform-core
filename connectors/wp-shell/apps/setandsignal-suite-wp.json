@@ -1,0 +1,23 @@
+{
+  "id": "setandsignal-suite-wp",
+  "appId": "setandsignal",
+  "displayName": "Set & Signal Venue Suite",
+  "shortcode": "ss_suite",
+  "defaultOrigin": "https://setandsignal.com",
+  "defaultPath": "/dates",
+  "description": "Multi-block WordPress connector for venues running OpenTix, OpenStudio, Song Appeal, Together Please, and Set & Signal under one account.",
+  "oembedPatterns": [
+    "https://setandsignal.com",
+    "https://tickets.setandsignal.com",
+    "https://studio.setandsignal.com",
+    "https://songappeal.setandsignal.com",
+    "https://togetherplease.setandsignal.com"
+  ],
+  "blocks": [
+    { "appId": "setandsignal", "shortcode": "ss_dates", "label": "Upcoming Dates", "defaultPath": "/dates", "height": 620 },
+    { "appId": "opentix", "shortcode": "ss_tickets", "label": "OpenTix Checkout", "defaultPath": "/about", "height": 580 },
+    { "appId": "openstudio", "shortcode": "ss_studio", "label": "OpenStudio", "defaultPath": "/?embed=console", "height": 720 },
+    { "appId": "songappeal", "shortcode": "ss_requests", "label": "Song Appeal", "defaultPath": "/", "height": 520 },
+    { "appId": "togetherplease", "shortcode": "ss_booth", "label": "Together, Please", "defaultPath": "/", "height": 560 }
+  ]
+}

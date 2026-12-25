@@ -21,7 +21,8 @@
     "./seo": "./src/seo/index.ts",
     "./help": "./src/help/index.ts",
     "./ui": "./src/ui/index.ts",
-    "./mark-place": "./src/mark-place/index.ts"
+    "./mark-place": "./src/mark-place/index.ts",
+    "./integrations": "./src/integrations/index.ts"
   },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.mjs test/*.test.ts",

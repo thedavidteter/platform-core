@@ -1,0 +1,1 @@
+{ "id": "opentix-wp", "appId": "opentix", "displayName": "OpenTix Embed", "shortcode": "opentix", "defaultOrigin": "https://tickets.setandsignal.com", "defaultPath": "/about", "description": "Zero-junk-fee all-in ticketing widget and oEmbed connector for WordPress." }

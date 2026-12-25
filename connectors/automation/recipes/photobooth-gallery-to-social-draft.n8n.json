@@ -1,0 +1,10 @@
+{
+  "name": "Together Please Gallery Ready -> Social Engine Draft",
+  "nodes": [
+    { "name": "Photobooth Webhook", "type": "n8n-nodes-base.webhook", "parameters": { "path": "togetherplease-gallery", "httpMethod": "POST" } },
+    { "name": "Create Draft Post", "type": "n8n-nodes-base.httpRequest", "parameters": { "method": "POST", "url": "https://social.setandsignal.com/api/v1/posts", "jsonBody": "={\"caption\":\"New booth photos are live!\",\"link\":$json.body.data.galleryUrl,\"status\":\"draft\"}" } }
+  ],
+  "connections": {
+    "Photobooth Webhook": { "main": [[{ "node": "Create Draft Post", "type": "main", "index": 0 }]] }
+  }
+}
