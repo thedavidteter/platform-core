@@ -4,6 +4,10 @@
  *
  * Includes:
  * - computeSmartEventDefaults(): smart Friday 20:00 local event defaults
+ * - computeCompetitorFeeLoss(): honest mainstream platform junk-fee estimate
+ * - computeRealSeatStakes(): honest CD6+CD8 seat & deadline stakes (never fabricated)
+ * - computeStreakState(): real CD2+CD8 attendance/activity streak tracker
+ * - computeProducerStakes(): CD1+CD2+CD8 producer fee savings, mastery & prep risks
  * - RETENTION_CSS: light/dark theme-aware CSS for goal-gradient & ownership bars
  * - renderGoalGradientHtml(): endowed-progress checklist with neutral dismiss
  * - renderOwnershipBarHtml(): "Your Work Is Yours" zero-hostage reciprocity bar
@@ -98,6 +102,331 @@ export function computeSmartEventDefaults(now?: Date): SmartEventDefaults {
     capacity: 100,
     absorbFees: true,
     marketingOptIn: false,
+  }
+}
+
+function formatUsdCents(cents: number): string {
+  const dollars = cents / 100
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(dollars)
+  } catch {
+    return `$${dollars.toFixed(2)}`
+  }
+}
+
+export interface CompetitorFeeLoss {
+  feeLossCents: number
+  formattedLoss: string
+  annual12ShowLossCents: number
+}
+
+/**
+ * Estimate honest junk-fee loss on mainstream ticketing platforms (~18% + 179¢/ticket).
+ * Clamps negative, NaN, and non-finite inputs cleanly to 0.
+ */
+export function computeCompetitorFeeLoss(faceCents: number, qty = 1): CompetitorFeeLoss {
+  const safeFace = Number.isFinite(faceCents) && faceCents > 0 ? faceCents : 0
+  const safeQty = Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 0
+  if (safeFace === 0 || safeQty === 0) {
+    return {
+      feeLossCents: 0,
+      formattedLoss: formatUsdCents(0),
+      annual12ShowLossCents: 0,
+    }
+  }
+  const perTicketFeeCents = Math.round(safeFace * 0.18 + 179)
+  const feeLossCents = perTicketFeeCents * safeQty
+  return {
+    feeLossCents,
+    formattedLoss: formatUsdCents(feeLossCents),
+    annual12ShowLossCents: feeLossCents * 12,
+  }
+}
+
+export interface RealSeatStakesInput {
+  soldCount: number
+  capacity: number
+  salesEndAt?: string | null
+  now?: Date
+}
+
+export interface RealSeatStakes {
+  remaining: number
+  fillPct: number
+  seatMessage: string | null
+  deadlineHours: number | null
+  deadlineMessage: string | null
+}
+
+/**
+ * Honest CD6+CD8 stakes for buyers:
+ * - Emits seat pressure ONLY when real capacity > 0, remaining > 0, and (fillPct >= 60 or remaining <= 15).
+ * - Emits deadline pressure ONLY when real salesEndAt is in the future within 48 hours.
+ * - Returns null otherwise (never fabricates scarcity).
+ */
+export function computeRealSeatStakes(input: RealSeatStakesInput): RealSeatStakes | null {
+  const safeCapacity =
+    Number.isFinite(input.capacity) && input.capacity > 0 ? Math.floor(input.capacity) : 0
+  const safeSold =
+    Number.isFinite(input.soldCount) && input.soldCount > 0 ? Math.floor(input.soldCount) : 0
+  const remaining = safeCapacity > 0 ? Math.max(0, safeCapacity - safeSold) : 0
+  const fillPct = safeCapacity > 0 ? Math.min(100, Math.round((safeSold / safeCapacity) * 100)) : 0
+
+  let seatMessage: string | null = null
+  if (safeCapacity > 0 && remaining > 0 && (fillPct >= 60 || remaining <= 15)) {
+    const noun = remaining === 1 ? 'ticket' : 'tickets'
+    seatMessage =
+      remaining <= 15
+        ? `${remaining} ${noun} left of ${safeCapacity} (${fillPct}% claimed)`
+        : `${fillPct}% claimed — ${remaining} of ${safeCapacity} ${noun} remaining`
+  }
+
+  let deadlineHours: number | null = null
+  let deadlineMessage: string | null = null
+  if (typeof input.salesEndAt === 'string' && input.salesEndAt.trim().length > 0) {
+    const endMs = Date.parse(input.salesEndAt)
+    const nowDate = input.now instanceof Date && !Number.isNaN(input.now.getTime()) ? input.now : new Date()
+    const diffMs = endMs - nowDate.getTime()
+    const maxMs = 48 * 60 * 60 * 1000
+    if (Number.isFinite(endMs) && diffMs > 0 && diffMs <= maxMs) {
+      const hours = Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000)))
+      deadlineHours = hours
+      deadlineMessage =
+        hours === 1
+          ? 'Current ticket tier closes in under 1 hour'
+          : `Current ticket tier closes in ${hours} hours`
+    }
+  }
+
+  if (!seatMessage && !deadlineMessage) {
+    return null
+  }
+
+  return {
+    remaining,
+    fillPct,
+    seatMessage,
+    deadlineHours,
+    deadlineMessage,
+  }
+}
+
+export type StreakTier = 'First-Timer' | 'Regular' | 'Front-Row Insider' | 'Scene Legend'
+
+export interface StreakState {
+  currentStreak: number
+  bestStreak: number
+  playedToday: boolean
+  atRisk: boolean
+  tier: StreakTier
+  nextTierAt: number | null
+}
+
+function parseIsoDayIndex(raw: string): number | null {
+  if (typeof raw !== 'string') return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw.trim())
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  const ms = Date.UTC(year, month - 1, day)
+  const check = new Date(ms)
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null
+  }
+  return Math.floor(ms / 86_400_000)
+}
+
+/**
+ * Real CD2+CD8 streak tracker from ISO dates (`YYYY-MM-DD` or full ISO timestamps).
+ * Deduplicates same-day entries, ignores invalid/future dates, and computes honest tier status.
+ */
+export function computeStreakState(
+  datesIso: readonly string[],
+  todayIso?: string,
+): StreakState {
+  const fallbackToday = new Date().toISOString().slice(0, 10)
+  const todayIdx =
+    (typeof todayIso === 'string' ? parseIsoDayIndex(todayIso) : null) ??
+    (parseIsoDayIndex(fallbackToday) as number)
+
+  const daySet = new Set<number>()
+  if (Array.isArray(datesIso)) {
+    for (const raw of datesIso) {
+      const idx = parseIsoDayIndex(raw)
+      if (idx !== null && idx <= todayIdx) {
+        daySet.add(idx)
+      }
+    }
+  }
+
+  const playedToday = daySet.has(todayIdx)
+  let currentStreak = 0
+  if (playedToday || daySet.has(todayIdx - 1)) {
+    let cursor = playedToday ? todayIdx : todayIdx - 1
+    while (daySet.has(cursor)) {
+      currentStreak += 1
+      cursor -= 1
+    }
+  }
+
+  const sortedDays = [...daySet].sort((a, b) => a - b)
+  let bestStreak = 0
+  let run = 0
+  let prev: number | null = null
+  for (const d of sortedDays) {
+    if (prev !== null && d === prev + 1) run += 1
+    else run = 1
+    if (run > bestStreak) bestStreak = run
+    prev = d
+  }
+
+  const atRisk = !playedToday && currentStreak > 0
+  const tierScore = Math.max(currentStreak, bestStreak)
+  let tier: StreakTier
+  let nextTierAt: number | null
+  if (tierScore >= 10) {
+    tier = 'Scene Legend'
+    nextTierAt = null
+  } else if (tierScore >= 5) {
+    tier = 'Front-Row Insider'
+    nextTierAt = 10
+  } else if (tierScore >= 2) {
+    tier = 'Regular'
+    nextTierAt = 5
+  } else {
+    tier = 'First-Timer'
+    nextTierAt = 2
+  }
+
+  return {
+    currentStreak,
+    bestStreak,
+    playedToday,
+    atRisk,
+    tier,
+    nextTierAt,
+  }
+}
+
+export type ProducerMasteryTier = 'New Producer' | 'Local Builder' | 'House Favorite' | 'Scene Fixture'
+
+export interface ProducerRisk {
+  id: string
+  stake: string
+  actionLabel: string
+}
+
+export interface ProducerStakesInput {
+  showsRun: number
+  totalTickets: number
+  avgTicketCents?: number
+  activeTools?: readonly string[]
+  hasPoster?: boolean
+  hasTiers?: boolean
+  hasPromo?: boolean
+  daysUntilShow?: number | null
+}
+
+export interface ProducerStakes {
+  junkFeesDefeatedCents: number
+  masteryTier: ProducerMasteryTier
+  nextTierShows: number | null
+  risks: ProducerRisk[]
+}
+
+/**
+ * Compute producer CD1+CD2+CD8 stakes: estimated junk fees defeated vs mainstream platforms,
+ * mastery tier progression, and honest prep risks tied to real missing setup.
+ */
+export function computeProducerStakes(input: ProducerStakesInput): ProducerStakes {
+  const safeShows =
+    Number.isFinite(input.showsRun) && input.showsRun > 0 ? Math.floor(input.showsRun) : 0
+  const safeTickets =
+    Number.isFinite(input.totalTickets) && input.totalTickets > 0
+      ? Math.floor(input.totalTickets)
+      : 0
+  const avgTicketCents =
+    typeof input.avgTicketCents === 'number' &&
+    Number.isFinite(input.avgTicketCents) &&
+    input.avgTicketCents > 0
+      ? input.avgTicketCents
+      : 2000
+
+  const { feeLossCents: junkFeesDefeatedCents } = computeCompetitorFeeLoss(
+    avgTicketCents,
+    safeTickets,
+  )
+
+  let masteryTier: ProducerMasteryTier
+  let nextTierShows: number | null
+  if (safeShows >= 25) {
+    masteryTier = 'Scene Fixture'
+    nextTierShows = null
+  } else if (safeShows >= 10) {
+    masteryTier = 'House Favorite'
+    nextTierShows = 25
+  } else if (safeShows >= 3) {
+    masteryTier = 'Local Builder'
+    nextTierShows = 10
+  } else {
+    masteryTier = 'New Producer'
+    nextTierShows = 3
+  }
+
+  const days =
+    typeof input.daysUntilShow === 'number' && Number.isFinite(input.daysUntilShow)
+      ? input.daysUntilShow
+      : null
+  const risks: ProducerRisk[] = []
+
+  if (input.hasPoster === false) {
+    const timing =
+      days !== null && days >= 0 && days <= 7
+        ? `Show is ${days === 0 ? 'today' : `in ${Math.ceil(days)}d`} without a poster — shared links get fewer clicks`
+        : 'No event poster yet — social links look bare without artwork'
+    risks.push({
+      id: 'missing-poster',
+      stake: timing,
+      actionLabel: 'Create poster',
+    })
+  }
+
+  if (input.hasTiers === false) {
+    risks.push({
+      id: 'missing-tiers',
+      stake: 'Single price tier only — early fans cannot lock in a lower rate',
+      actionLabel: 'Add ticket tiers',
+    })
+  }
+
+  if (input.hasPromo === false) {
+    risks.push({
+      id: 'missing-promo',
+      stake: 'No promo code or tracking link set — harder to see what fills the room',
+      actionLabel: 'Set up promo',
+    })
+  }
+
+  const toolCount = Array.isArray(input.activeTools) ? input.activeTools.length : 0
+  if (days !== null && days >= 0 && days <= 3 && Array.isArray(input.activeTools) && toolCount === 0) {
+    risks.push({
+      id: 'unlinked-tools',
+      stake: `Show is ${days === 0 ? 'today' : `in ${Math.ceil(days)}d`} with no companion tools linked yet`,
+      actionLabel: 'Open toolbox',
+    })
+  }
+
+  return {
+    junkFeesDefeatedCents,
+    masteryTier,
+    nextTierShows,
+    risks,
   }
 }
 
@@ -610,7 +939,18 @@ export interface DarkPatternFinding {
 
 const OPT_IN_KEYWORD_RE = /(?:marketing|newsletter|promo|sms|textIt|updates|offers)/i
 const CHECKBOX_TYPE_RE = /\btype\s*=\s*(?:"checkbox"|'checkbox'|checkbox)(?=\s|\/?>|$)/i
-const CHECKED_ATTR_RE = /(?:^|\s)checked(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+))?(?=\s|\/?>|$)/i
+const CHECKED_ATTR_RE =
+  /(?:^|\s)checked(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|(\{\{[\s\S]*?\}\})|(\{[^}]*\})|([^\s/>]+)))?(?=\s|\/?>|$)/i
+
+function hasLiteralCheckedAttr(tag: string): boolean {
+  const match = CHECKED_ATTR_RE.exec(tag)
+  if (!match) return false
+  const rawValue = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5]
+  if (rawValue === undefined) return true
+  const value = rawValue.trim()
+  if (value.includes('{{') || value.includes('{')) return false
+  return true
+}
 const ID_ATTR_RE = /\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i
 
 const CONFIRMSHAMING_RES: readonly RegExp[] = [
@@ -717,7 +1057,7 @@ export function auditDarkPatterns(html: string): DarkPatternFinding[] {
   while ((inputMatch = inputRe.exec(source)) !== null) {
     const tag = inputMatch[0]
     if (!CHECKBOX_TYPE_RE.test(tag)) continue
-    if (!CHECKED_ATTR_RE.test(tag)) continue
+    if (!hasLiteralCheckedAttr(tag)) continue
 
     const idMatch = ID_ATTR_RE.exec(tag)
     const inputId = idMatch ? (idMatch[1] ?? idMatch[2] ?? idMatch[3] ?? null) : null
