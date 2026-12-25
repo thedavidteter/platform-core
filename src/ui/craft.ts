@@ -61,6 +61,8 @@ export interface ToolboxEventContext {
   date?: string | null
   venue?: string | null
   eventUrl?: string | null
+  theme?: 'dark' | 'light' | null
+  from?: string | null
 }
 
 export interface ToolboxAppEntry {
@@ -906,14 +908,54 @@ function sanitizeToolboxOrigin(raw: string | null | undefined): string | null {
   return safe
 }
 
+function sanitizeToolboxTheme(raw: unknown): 'dark' | 'light' | null {
+  if (raw !== 'dark' && raw !== 'light') return null
+  return raw
+}
+
+function sanitizeToolboxFrom(raw: string | null | undefined): string | null {
+  const cleaned = cleanToolboxText(raw)
+  if (!cleaned) return null
+  return /^[a-z0-9][a-z0-9_-]{0,31}$/i.test(cleaned) ? cleaned : null
+}
+
+function serializeToolboxParams(params: Array<[string, string]>): string {
+  return params
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&')
+}
+
+/** Build a safe Hub Console deep link carrying optional event id and theme (ES2020, no URLSearchParams). */
+export function buildHubConsoleHref(
+  ctx?: ToolboxEventContext | null,
+  options?: { hubOrigin?: string },
+): string {
+  const origin = sanitizeToolboxOrigin(options?.hubOrigin) ?? 'https://setandsignal.com'
+  const base = `${origin}/console`
+  const id = cleanToolboxText(ctx?.id)
+  const theme = sanitizeToolboxTheme(ctx?.theme)
+
+  const params: Array<[string, string]> = []
+  if (id) params.push(['event', id])
+  if (theme) params.push(['theme', theme])
+
+  if (params.length === 0) return sanitizeCraftHref(base) ?? TOOLBOX_HUB_CONSOLE_URL
+  const query = serializeToolboxParams(params)
+  return sanitizeCraftHref(`${base}?${query}`) ?? base
+}
+
 /** Build a context-forwarding URL for an Event Toolbox app with strict URL sanitization. */
 export function buildToolboxHref(
   toolId: string,
   ctx?: ToolboxEventContext | null,
   options?: { hubOrigin?: string },
 ): string {
+  if (toolId === 'hub' || toolId === 'console') {
+    return buildHubConsoleHref(ctx, options)
+  }
+
   const app = TOOLBOX_APPS.find((entry) => entry.id === toolId)
-  if (!app) return TOOLBOX_HUB_CONSOLE_URL
+  if (!app) return buildHubConsoleHref(ctx, options)
 
   const safeOrigin = sanitizeToolboxOrigin(options?.hubOrigin)
   const rawBase = app.internalPath && safeOrigin ? `${safeOrigin}${app.baseUrl}` : app.baseUrl
@@ -924,10 +966,13 @@ export function buildToolboxHref(
   const date = cleanToolboxText(ctx?.date)
   const venue = cleanToolboxText(ctx?.venue)
   const rawEventUrl = cleanToolboxText(ctx?.eventUrl)
+  const theme = sanitizeToolboxTheme(ctx?.theme)
+  const from = sanitizeToolboxFrom(ctx?.from)
 
   const params: Array<[string, string]> = []
 
   if (app.id === 'social-engine') {
+    if (id) params.push(['event', id])
     if (title) params.push(['prefill_title', title])
     if (date) params.push(['prefill_date', date])
     if (venue) params.push(['prefill_venue', venue])
@@ -948,11 +993,12 @@ export function buildToolboxHref(
     if (title) params.push(['title', title])
   }
 
+  if (theme) params.push(['theme', theme])
+  if (from) params.push(['from', from])
+
   if (params.length === 0) return base
 
-  const query = params
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-    .join('&')
+  const query = serializeToolboxParams(params)
   const sep = base.includes('?') ? '&' : '?'
   return sanitizeCraftHref(`${base}${sep}${query}`) ?? base
 }

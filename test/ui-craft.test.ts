@@ -8,24 +8,32 @@ import {
   FOCUSABLE_SELECTOR,
   TOOLBOX_APPS,
   TOOLBOX_PHASES,
+  TOOLBOX_RIBBON_CSS,
   UI_CRAFT_CSS,
+  buildHubConsoleHref,
   buildToastPayload,
   buildToolboxHref,
+  buildToolboxRibbonScript,
   isEscapeKey,
   renderAccessibleDialogHtml,
   renderEmptyStateHtml,
   renderSuiteActionBar,
   renderToastRegionHtml,
   renderToolboxBreadcrumb,
+  renderToolboxRibbonHtml,
   sanitizeCraftHref,
 } from '../src/ui/index.ts'
 import {
   SS_UI_JS,
   TOOLBOX_APPS as TOOLBOX_APPS_FROM_ROOT,
   TOOLBOX_PHASES as TOOLBOX_PHASES_FROM_ROOT,
+  TOOLBOX_RIBBON_CSS as TOOLBOX_RIBBON_CSS_FROM_ROOT,
+  buildHubConsoleHref as buildHubConsoleHrefFromRoot,
   buildToolboxHref as buildToolboxHrefFromRoot,
+  buildToolboxRibbonScript as buildToolboxRibbonScriptFromRoot,
   renderSuiteActionBar as renderSuiteActionBarFromRoot,
   renderToolboxBreadcrumb as renderToolboxBreadcrumbFromRoot,
+  renderToolboxRibbonHtml as renderToolboxRibbonHtmlFromRoot,
 } from '../src/index.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -531,4 +539,324 @@ test('renderToolboxBreadcrumb leads with Hub Console, skips current & console vi
   assert.ok(!escaped.includes('<script>'))
   assert.ok(!escaped.includes('javascript:'))
   assert.equal((escaped.match(/data-toolbox-app="/g) || []).length, 2)
+})
+
+test('buildHubConsoleHref and buildToolboxHref forward theme, from, hub/console, and social-engine event id', () => {
+  assert.equal(buildHubConsoleHrefFromRoot, buildHubConsoleHref)
+  assert.equal(renderToolboxRibbonHtmlFromRoot, renderToolboxRibbonHtml)
+  assert.equal(buildToolboxRibbonScriptFromRoot, buildToolboxRibbonScript)
+  assert.equal(TOOLBOX_RIBBON_CSS_FROM_ROOT, TOOLBOX_RIBBON_CSS)
+
+  // Bare Hub link
+  assert.equal(buildHubConsoleHref(), 'https://setandsignal.com/console')
+  assert.equal(buildHubConsoleHref(null), 'https://setandsignal.com/console')
+  assert.equal(buildHubConsoleHref({}), 'https://setandsignal.com/console')
+
+  // With event id and theme
+  assert.equal(
+    buildHubConsoleHref({ id: 'ev/42', theme: 'dark' }),
+    'https://setandsignal.com/console?event=ev%2F42&theme=dark',
+  )
+  assert.equal(
+    buildHubConsoleHref({ theme: 'light' }, { hubOrigin: 'https://hub.example///' }),
+    'https://hub.example/console?theme=light',
+  )
+
+  // Unsafe hubOrigin and invalid theme rejected
+  assert.equal(
+    buildHubConsoleHref({ id: 'e-1', theme: 'neon' as any }, { hubOrigin: 'javascript:alert(1)' }),
+    'https://setandsignal.com/console?event=e-1',
+  )
+  assert.equal(
+    buildHubConsoleHref({ id: 'e-1', theme: 'dark' }, { hubOrigin: '//evil.example' }),
+    'https://setandsignal.com/console?event=e-1&theme=dark',
+  )
+  assert.equal(
+    buildHubConsoleHref({ id: 'e-1' }, { hubOrigin: 'https://evil.example/path' }),
+    'https://setandsignal.com/console?event=e-1',
+  )
+
+  // buildToolboxHref supports 'hub' and 'console'
+  assert.equal(
+    buildToolboxHref('hub', { id: 'h-9', theme: 'dark' }),
+    'https://setandsignal.com/console?event=h-9&theme=dark',
+  )
+  assert.equal(
+    buildToolboxHref('console', { id: 'c-2', theme: 'light' }, { hubOrigin: 'https://staging.setandsignal.com/' }),
+    'https://staging.setandsignal.com/console?event=c-2&theme=light',
+  )
+
+  // buildToolboxHref forwards theme & safe from, drops unsafe from/theme
+  assert.equal(
+    buildToolboxHref('advance', { id: 'ev-7', theme: 'dark', from: 'hub' }),
+    '/advance?event=ev-7&theme=dark&from=hub',
+  )
+  assert.equal(
+    buildToolboxHref('opentix', { id: 'ev-7', theme: 'purple' as any, from: 'bad value!' }),
+    'https://tickets.setandsignal.com/admin?event=ev-7',
+  )
+
+  // social-engine includes event id alongside prefill_* params, plus theme & from
+  const socialUrl = new URL(
+    buildToolboxHref('social-engine', {
+      id: 'ev-77',
+      title: 'Friday Show',
+      date: '2026-12-01',
+      venue: 'Main Room',
+      theme: 'dark',
+      from: 'hub',
+    }),
+  )
+  assert.equal(socialUrl.searchParams.get('event'), 'ev-77')
+  assert.equal(socialUrl.searchParams.get('prefill_title'), 'Friday Show')
+  assert.equal(socialUrl.searchParams.get('prefill_date'), '2026-12-01')
+  assert.equal(socialUrl.searchParams.get('prefill_venue'), 'Main Room')
+  assert.equal(socialUrl.searchParams.get('prefill_url'), 'https://setandsignal.com/n/ev-77')
+  assert.equal(socialUrl.searchParams.get('theme'), 'dark')
+  assert.equal(socialUrl.searchParams.get('from'), 'hub')
+})
+
+test('TOOLBOX_RIBBON_CSS and renderToolboxRibbonHtml satisfy design, theme, print, and XSS requirements', () => {
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('#0B0D10'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('#FF6600'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('data-ss-theme="dark"'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('data-ss-theme="light"'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('@media (prefers-color-scheme: light)'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('@media print'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('height: 40px'))
+  assert.ok(TOOLBOX_RIBBON_CSS.includes('min-width: 1024px'))
+  assert.doesNotMatch(TOOLBOX_RIBBON_CSS, /\bnight\b/i)
+
+  const ribbonSrc = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'toolbox-ribbon.ts'), 'utf8')
+  assert.doesNotMatch(ribbonSrc, /\bnight\b/i)
+  assert.doesNotMatch(ribbonSrc, /innerHTML|outerHTML|document\.write/)
+
+  const html = renderToolboxRibbonHtml(
+    'settlement',
+    { id: 'ev-9', title: 'Gala <Show>', date: '2026-12-10', theme: 'dark' },
+    { conditional: 'hub-or-auth', hubOrigin: 'https://setandsignal.com' },
+  )
+  assert.ok(html.includes('<nav id="ss-toolbox-ribbon"'))
+  assert.ok(html.includes('data-ss-app="settlement"'))
+  assert.ok(html.includes('data-ss-conditional="hub-or-auth"'))
+  assert.ok(html.includes(' hidden '))
+  assert.ok(html.includes('[S&amp;S]'))
+  assert.ok(html.includes('← Hub'))
+  assert.ok(html.includes('Gala &lt;Show&gt; · 2026-12-10'))
+  assert.ok(!html.includes('<Show>'))
+  assert.ok(html.includes('data-ss-tb-phase="close" aria-current="true"'))
+  assert.ok(html.includes('https://setandsignal.com/console?event=ev-9&amp;theme=dark'))
+
+  const escaped = renderToolboxRibbonHtml('"><script>alert(1)</script>', null, {
+    id: 'rib"id',
+    conditional: 'always',
+  })
+  assert.ok(escaped.includes('id="rib&quot;id"'))
+  assert.ok(escaped.includes('data-ss-app="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"'))
+  assert.ok(!escaped.includes(' hidden '))
+  assert.ok(!escaped.includes('<script>'))
+})
+
+test('buildToolboxRibbonScript emits valid safe classic JS and operates cleanly in a DOM mock', () => {
+  const script = buildToolboxRibbonScript({
+    defaultAppId: 'opentix',
+    hubOrigin: 'https://setandsignal.com',
+    conditional: 'always',
+  })
+  assert.doesNotMatch(script, /innerHTML|outerHTML|document\.write/)
+  assert.ok(script.includes('ss_toolbox_ctx'))
+  assert.ok(script.includes('ss_toolbox_theme'))
+  assert.ok(script.includes('SSToolboxRibbon'))
+  assert.ok(script.includes('#0B0D10'))
+  assert.ok(script.includes('#FF6600'))
+  assert.ok(script.includes('social-engine'))
+  // Syntax check
+  const compiled = new Function(script)
+  assert.equal(typeof compiled, 'function')
+
+  function createRibbonEl(tagName: string) {
+    const attrs = new Map<string, string>()
+    const listeners = new Map<string, Array<(e?: any) => void>>()
+    const el: any = {
+      tagName: tagName.toUpperCase(),
+      id: '',
+      className: '',
+      textContent: '',
+      value: '',
+      children: [] as any[],
+      parentNode: null as any,
+      style: {} as Record<string, string>,
+      dataset: {} as Record<string, string>,
+      isContentEditable: false,
+      get firstChild() { return el.children[0] || null },
+      appendChild(ch: any) {
+        ch.parentNode = el
+        el.children.push(ch)
+        return ch
+      },
+      insertBefore(ch: any, ref: any) {
+        ch.parentNode = el
+        const idx = el.children.indexOf(ref)
+        if (idx >= 0) el.children.splice(idx, 0, ch)
+        else el.children.push(ch)
+        return ch
+      },
+      removeChild(ch: any) {
+        const idx = el.children.indexOf(ch)
+        if (idx >= 0) {
+          el.children.splice(idx, 1)
+          ch.parentNode = null
+        }
+        return ch
+      },
+      setAttribute(k: string, v: string) { attrs.set(k, String(v)) },
+      getAttribute(k: string) { return attrs.has(k) ? attrs.get(k)! : null },
+      removeAttribute(k: string) { attrs.delete(k) },
+      addEventListener(ev: string, fn: (e?: any) => void) {
+        const arr = listeners.get(ev) || []
+        arr.push(fn)
+        listeners.set(ev, arr)
+      },
+      click() {
+        for (const fn of [...(listeners.get('click') || [])]) fn({ target: el, stopPropagation() {} })
+      },
+      focus() {},
+      getBoundingClientRect() { return { left: 100, bottom: 40 } },
+      querySelector(sel: string): any {
+        return el.querySelectorAll(sel)[0] || null
+      },
+      querySelectorAll(sel: string): any[] {
+        const out: any[] = []
+        const matches = (n: any) => {
+          if (sel === '[data-ss-tb-hub]') return n.getAttribute('data-ss-tb-hub') !== null
+          if (sel === '[data-ss-tb-tool]') return n.getAttribute('data-ss-tb-tool') !== null
+          if (sel === '.ss-tb-theme') return String(n.className).split(/\s+/).includes('ss-tb-theme')
+          if (sel === '[data-ss-toolbox-ribbon]') return n.getAttribute('data-ss-toolbox-ribbon') !== null
+          return false
+        }
+        const walk = (n: any) => {
+          for (const ch of n.children) {
+            if (matches(ch)) out.push(ch)
+            walk(ch)
+          }
+        }
+        walk(el)
+        return out
+      },
+    }
+    return el
+  }
+
+  function runWithEnv(opts: { search: string; conditional: 'always' | 'hub-or-auth'; authed?: boolean; ground?: string }) {
+    const store = new Map<string, string>()
+    const head = createRibbonEl('head')
+    const body = createRibbonEl('body')
+    const docEl = createRibbonEl('html')
+    if (opts.ground) docEl.setAttribute('data-ground', opts.ground)
+    const docListeners = new Map<string, Array<(e?: any) => void>>()
+    const events: any[] = []
+
+    const mockDoc: any = {
+      head,
+      body,
+      documentElement: docEl,
+      readyState: 'complete',
+      currentScript: null,
+      createElement: createRibbonEl,
+      getElementById(id: string) {
+        const all = [...head.children, ...body.children]
+        return all.find((n: any) => n.id === id) || null
+      },
+      querySelector(sel: string) { return body.querySelector(sel) },
+      addEventListener(ev: string, fn: (e?: any) => void) {
+        const arr = docListeners.get(ev) || []
+        arr.push(fn)
+        docListeners.set(ev, arr)
+      },
+      dispatch(ev: string, payload: any) {
+        for (const fn of [...(docListeners.get(ev) || [])]) fn(payload)
+      },
+    }
+    const mockWin: any = {
+      location: { search: opts.search, href: 'https://tickets.setandsignal.com/admin' },
+      innerWidth: 1280,
+      __ssAuthed: opts.authed,
+      sessionStorage: {
+        getItem: (k: string) => store.has(k) ? store.get(k)! : null,
+        setItem: (k: string, v: string) => { store.set(k, String(v)) },
+        removeItem: (k: string) => { store.delete(k) },
+      },
+      matchMedia: () => ({ matches: false }),
+      dispatchEvent: (ev: any) => { events.push(ev) },
+    }
+    mockWin.top = mockWin
+    mockWin.self = mockWin
+
+    const s = buildToolboxRibbonScript({
+      defaultAppId: 'opentix',
+      hubOrigin: 'https://setandsignal.com',
+      conditional: opts.conditional,
+    })
+    const runner = new Function('window', 'document', 'CustomEvent', s)
+    runner(
+      mockWin,
+      mockDoc,
+      class MockCustomEvent {
+        type: string
+        detail: any
+        constructor(type: string, init: any) {
+          this.type = type
+          this.detail = init?.detail
+        }
+      },
+    )
+    return { mockWin, mockDoc, head, body, docEl, store, events }
+  }
+
+  // Conditional gating: anonymous without query/storage removes static shell & leaves ssTheme untouched
+  const gated = runWithEnv({ search: '', conditional: 'hub-or-auth', authed: false })
+  assert.equal(gated.mockWin.SSToolboxRibbon, undefined)
+  assert.equal(gated.docEl.dataset.ssTheme, undefined)
+  assert.equal(gated.body.children.length, 0)
+
+  // Always mode with URL params + paper ground -> dark removes data-ground, light restores it
+  const mounted = runWithEnv({
+    search: '?event=ev-55&title=Launch%20Party&date=2026-12-20&theme=dark&from=hub',
+    conditional: 'hub-or-auth',
+    ground: 'paper',
+  })
+  assert.ok(mounted.mockWin.SSToolboxRibbon)
+  assert.equal(mounted.docEl.dataset.ssTheme, 'dark')
+  assert.equal(mounted.docEl.getAttribute('data-ground'), null)
+  assert.equal(mounted.docEl.getAttribute('data-ss-default-ground'), 'paper')
+  assert.equal(mounted.head.children.length, 1)
+  assert.equal(mounted.head.children[0].id, 'ss-toolbox-ribbon-css')
+  assert.equal(
+    mounted.mockWin.SSToolboxRibbon.buildHref('social-engine'),
+    'https://social.setandsignal.com/console?event=ev-55&prefill_title=Launch%20Party&prefill_date=2026-12-20&prefill_url=https%3A%2F%2Fsetandsignal.com%2Fn%2Fev-55&theme=dark&from=hub',
+  )
+  assert.equal(
+    mounted.mockWin.SSToolboxRibbon.buildHref('hub'),
+    'https://setandsignal.com/console?event=ev-55&theme=dark',
+  )
+  assert.ok(mounted.store.get('ss_toolbox_ctx')?.includes('ev-55'))
+  assert.equal(mounted.store.get('ss_toolbox_theme'), 'dark')
+
+  // Toggle theme to light -> restores data-ground="paper" & fires CustomEvent
+  mounted.mockWin.SSToolboxRibbon.setTheme('light')
+  assert.equal(mounted.docEl.dataset.ssTheme, 'light')
+  assert.equal(mounted.docEl.getAttribute('data-ground'), 'paper')
+  assert.equal(mounted.events.length, 1)
+  assert.equal(mounted.events[0].type, 'ss-toolbox-theme')
+  assert.equal(mounted.events[0].detail.theme, 'light')
+  assert.equal(
+    mounted.mockWin.SSToolboxRibbon.buildHref('hub'),
+    'https://setandsignal.com/console?event=ev-55&theme=light',
+  )
+
+  // Command palette opens on Ctrl+K and closes on Escape
+  mounted.mockDoc.dispatch('keydown', { key: 'k', ctrlKey: true, target: mounted.body, preventDefault() {} })
+  assert.ok(mounted.body.children.some((c: any) => c.className === 'ss-tb-palette'))
+  mounted.mockDoc.dispatch('keydown', { key: 'Escape', target: mounted.body })
+  assert.ok(!mounted.body.children.some((c: any) => c.className === 'ss-tb-palette'))
 })
