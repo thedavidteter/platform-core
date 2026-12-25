@@ -204,21 +204,117 @@ export function buildGoogleWalletEventPassObject(
   return obj
 }
 
+/** Build a Google Wallet `eventTicketClass` payload (one per event/night). */
+export function buildGoogleWalletEventPassClass(
+  ticket: WalletTicketInput,
+  issuerId: string,
+  classSuffix = 'event-default',
+): Record<string, unknown> {
+  const safeIssuer = String(issuerId || '').trim()
+  const safeSuffix = String(classSuffix || 'event-default').replace(/[^a-zA-Z0-9._-]/g, '_')
+  const cls: Record<string, unknown> = {
+    id: `${safeIssuer}.${safeSuffix}`,
+    issuerName: ticket.organizationName,
+    reviewStatus: 'UNDER_REVIEW',
+    eventName: { defaultValue: { language: 'en-US', value: ticket.eventTitle } },
+    hexBackgroundColor: /^#[0-9a-fA-F]{6}$/.test(ticket.backgroundColor || '')
+      ? ticket.backgroundColor
+      : '#121212',
+  }
+  if (ticket.venueName) {
+    cls.venue = {
+      name: { defaultValue: { language: 'en-US', value: ticket.venueName } },
+      ...(ticket.venueAddress
+        ? { address: { defaultValue: { language: 'en-US', value: ticket.venueAddress } } }
+        : {}),
+    }
+  }
+  if (ticket.startIso || ticket.doorsIso) {
+    cls.dateTime = {
+      ...(ticket.doorsIso ? { doorsOpen: ticket.doorsIso } : {}),
+      ...(ticket.startIso ? { start: ticket.startIso } : {}),
+    }
+  }
+  if (ticket.passUrl) {
+    cls.homepageUri = { uri: ticket.passUrl, description: ticket.eventTitle }
+  }
+  return cls
+}
+
+/**
+ * Resolve Google Wallet credentials from either:
+ *  - unified whole-JSON key (`GOOGLE_WALLET_ISSUER_ID` + `GOOGLE_WALLET_SERVICE_ACCOUNT`), matching `setandsignal`, OR
+ *  - split fields (`GOOGLE_WALLET_ISSUER_ID` + `GOOGLE_WALLET_SA_EMAIL` + `GOOGLE_WALLET_SA_KEY`).
+ * Returns `null` when missing or invalid JSON.
+ */
+export function resolveGoogleWalletCredentials(env: {
+  GOOGLE_WALLET_ISSUER_ID?: string
+  GOOGLE_WALLET_SERVICE_ACCOUNT?: string
+  GOOGLE_WALLET_SA_EMAIL?: string
+  GOOGLE_WALLET_SA_KEY?: string
+}): { issuerId: string; serviceAccountEmail: string; privateKeyPem: string } | null {
+  const issuerId = String(env?.GOOGLE_WALLET_ISSUER_ID || '').trim()
+  if (!issuerId) return null
+
+  const rawJson = String(env?.GOOGLE_WALLET_SERVICE_ACCOUNT || '').trim()
+  if (rawJson) {
+    try {
+      const parsed = JSON.parse(rawJson) as { client_email?: unknown; private_key?: unknown }
+      const email = String(parsed?.client_email || '').trim()
+      const pem = String(parsed?.private_key || '').trim()
+      if (email && pem) {
+        return { issuerId, serviceAccountEmail: email, privateKeyPem: pem }
+      }
+    } catch {
+      return null
+    }
+  }
+
+  const email = String(env?.GOOGLE_WALLET_SA_EMAIL || '').trim()
+  const pem = String(env?.GOOGLE_WALLET_SA_KEY || '').trim()
+  if (email && pem) {
+    return { issuerId, serviceAccountEmail: email, privateKeyPem: pem }
+  }
+  return null
+}
+
 /**
  * Sign a Google Wallet `savetowallet` JWT with RS256 using Web Crypto.
+ * Accepts either explicit `serviceAccountEmail` + `privateKeyPem` or whole `serviceAccountJson`.
+ * When `eventTicketClass` is supplied, embeds `eventTicketClasses` alongside `eventTicketObjects`
+ * so passes work without pre-creating the class manually.
  * Returns `{ ok: false, reason: 'not_configured' }` cleanly when credentials are missing.
  */
 export async function signGoogleWalletSaveUrl(
   eventTicketObject: Record<string, unknown>,
-  creds: { serviceAccountEmail?: string; privateKeyPem?: string; origins?: ReadonlyArray<string> },
+  creds: {
+    serviceAccountEmail?: string
+    privateKeyPem?: string
+    serviceAccountJson?: string
+    eventTicketClass?: Record<string, unknown>
+    origins?: ReadonlyArray<string>
+  },
 ): Promise<{ ok: true; url: string; jwt: string } | { ok: false; reason: 'not_configured' | 'invalid_key'; message: string }> {
-  const email = String(creds.serviceAccountEmail || '').trim()
-  const pem = String(creds.privateKeyPem || '').trim()
+  let email = String(creds.serviceAccountEmail || '').trim()
+  let pem = String(creds.privateKeyPem || '').trim()
+  if ((!email || !pem) && creds.serviceAccountJson) {
+    try {
+      const parsed = JSON.parse(String(creds.serviceAccountJson)) as { client_email?: unknown; private_key?: unknown }
+      if (!email) email = String(parsed?.client_email || '').trim()
+      if (!pem) pem = String(parsed?.private_key || '').trim()
+    } catch {
+      return {
+        ok: false,
+        reason: 'invalid_key',
+        message: 'Invalid GOOGLE_WALLET_SERVICE_ACCOUNT JSON.',
+      }
+    }
+  }
   if (!email || !pem) {
     return {
       ok: false,
       reason: 'not_configured',
-      message: 'Set GOOGLE_WALLET_ISSUER_ID, GOOGLE_WALLET_SA_EMAIL, and GOOGLE_WALLET_SA_KEY to enable live Google Wallet passes.',
+      message: 'Set GOOGLE_WALLET_ISSUER_ID and GOOGLE_WALLET_SERVICE_ACCOUNT (or GOOGLE_WALLET_SA_EMAIL + GOOGLE_WALLET_SA_KEY) to enable live Google Wallet passes.',
     }
   }
   let key: CryptoKey
@@ -239,15 +335,19 @@ export async function signGoogleWalletSaveUrl(
   }
 
   const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
+  const payload: Record<string, unknown> = {
+    eventTicketObjects: [eventTicketObject],
+  }
+  if (creds.eventTicketClass) {
+    payload.eventTicketClasses = [creds.eventTicketClass]
+  }
   const claims = {
     iss: email,
     aud: 'google',
     origins: creds.origins ? [...creds.origins] : [],
     typ: 'savetowallet',
     iat: Math.floor(Date.now() / 1000),
-    payload: {
-      eventTicketObjects: [eventTicketObject],
-    },
+    payload,
   }
   const body = base64UrlEncode(JSON.stringify(claims))
   const signingInput = new TextEncoder().encode(`${header}.${body}`)
