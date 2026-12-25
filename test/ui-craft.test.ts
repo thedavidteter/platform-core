@@ -6,18 +6,26 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   FOCUSABLE_SELECTOR,
+  TOOLBOX_APPS,
+  TOOLBOX_PHASES,
   UI_CRAFT_CSS,
   buildToastPayload,
+  buildToolboxHref,
   isEscapeKey,
   renderAccessibleDialogHtml,
   renderEmptyStateHtml,
   renderSuiteActionBar,
   renderToastRegionHtml,
+  renderToolboxBreadcrumb,
   sanitizeCraftHref,
 } from '../src/ui/index.ts'
 import {
   SS_UI_JS,
+  TOOLBOX_APPS as TOOLBOX_APPS_FROM_ROOT,
+  TOOLBOX_PHASES as TOOLBOX_PHASES_FROM_ROOT,
+  buildToolboxHref as buildToolboxHrefFromRoot,
   renderSuiteActionBar as renderSuiteActionBarFromRoot,
+  renderToolboxBreadcrumb as renderToolboxBreadcrumbFromRoot,
 } from '../src/index.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -98,6 +106,10 @@ test('UI_CRAFT_CSS enforces 44px touch targets, tabular-nums, focus-visible, tab
   assert.ok(UI_CRAFT_CSS.includes('.ss-shortcut-dialog__kbd'))
   assert.ok(UI_CRAFT_CSS.includes('.ss-suite-bar'))
   assert.ok(UI_CRAFT_CSS.includes('.ss-suite-bar__item'))
+  assert.ok(UI_CRAFT_CSS.includes('.ss-toolbox-crumb'))
+  assert.ok(UI_CRAFT_CSS.includes('scrollbar-width: none'))
+  assert.ok(UI_CRAFT_CSS.includes('.ss-toolbox-crumb::-webkit-scrollbar'))
+  assert.ok(UI_CRAFT_CSS.includes('min-height: 28px'))
   assert.ok(UI_CRAFT_CSS.includes('prefers-color-scheme: dark'))
 })
 
@@ -360,4 +372,163 @@ test('ss-ui.js passes syntax & zero-innerHTML checks and exposes ssConfirm, ssSh
     ;(globalThis as any).ssShortcuts = prevShortcuts
     ;(globalThis as any).createSuiteActionBar = prevBar
   }
+})
+
+test('TOOLBOX_PHASES and TOOLBOX_APPS define ordered 4-phase taxonomy and re-export from root', () => {
+  assert.equal(TOOLBOX_PHASES_FROM_ROOT, TOOLBOX_PHASES)
+  assert.equal(TOOLBOX_APPS_FROM_ROOT, TOOLBOX_APPS)
+  assert.equal(buildToolboxHrefFromRoot, buildToolboxHref)
+  assert.equal(renderToolboxBreadcrumbFromRoot, renderToolboxBreadcrumb)
+
+  assert.equal(TOOLBOX_PHASES.length, 4)
+  assert.deepEqual(
+    TOOLBOX_PHASES.map((p) => [p.id, p.label, p.shortTag, p.order]),
+    [
+      ['plan', '1 · Plan & Book', 'PLAN', 1],
+      ['sell', '2 · Sell & Promote', 'SELL', 2],
+      ['show', '3 · Run the Show', 'SHOW', 3],
+      ['close', '4 · Capture & Close', 'CLOSE', 4],
+    ],
+  )
+  assert.equal(
+    TOOLBOX_APPS.length,
+    TOOLBOX_PHASES.reduce((sum, p) => sum + p.apps.length, 0),
+  )
+  assert.equal(TOOLBOX_APPS.length, 20)
+  const ids = new Set(TOOLBOX_APPS.map((a) => a.id))
+  assert.equal(ids.size, TOOLBOX_APPS.length)
+  assert.ok(ids.has('advance'))
+  assert.ok(ids.has('social-engine'))
+  assert.ok(ids.has('settlement'))
+  assert.ok(ids.has('darkroom'))
+})
+
+test('buildToolboxHref handles empty ctx, full ctx, app-specific params, hubOrigin, and XSS rejection', () => {
+  // Unknown tool falls back to Hub Console
+  assert.equal(buildToolboxHref('nonexistent'), 'https://setandsignal.com/console')
+
+  // Empty / null ctx returns clean base URLs
+  assert.equal(buildToolboxHref('advance'), '/advance')
+  assert.equal(buildToolboxHref('sponsors', null), '/sponsors')
+  assert.equal(buildToolboxHref('clips-desk', {}), '/desk')
+  assert.equal(buildToolboxHref('settlement', { id: '   ', title: '' }), 'https://tickets.setandsignal.com/settlement')
+  assert.equal(buildToolboxHref('social-engine', {}), 'https://social.setandsignal.com/console')
+  assert.equal(buildToolboxHref('door'), 'https://tickets.setandsignal.com/door')
+
+  // hubOrigin prepended for internal paths only when valid http(s) origin
+  assert.equal(
+    buildToolboxHref('advance', { id: 'ev-42', title: 'Fall Gala', date: '2026-10-15', venue: 'The Vault' }, { hubOrigin: 'https://hub.example/' }),
+    'https://hub.example/advance?event=ev-42&title=Fall%20Gala&date=2026-10-15&venue=The%20Vault',
+  )
+  assert.equal(
+    buildToolboxHref('sponsors', { id: 99, title: 'Jazz Night' }, { hubOrigin: 'javascript:alert(1)' }),
+    '/sponsors?event=99&title=Jazz%20Night',
+  )
+  assert.equal(
+    buildToolboxHref('settlement', { id: 'show 7' }, { hubOrigin: 'https://hub.example' }),
+    'https://tickets.setandsignal.com/settlement?event=show%207&eventId=show%207',
+  )
+
+  // Full context for social-engine uses prefill_* with fallback URL
+  const socialDefaultUrl = new URL(
+    buildToolboxHref('social-engine', {
+      id: 'ev/100',
+      title: '  Rooftop Set  ',
+      date: '2026-11-01',
+      venue: 'Main Deck',
+    }),
+  )
+  assert.equal(socialDefaultUrl.origin + socialDefaultUrl.pathname, 'https://social.setandsignal.com/console')
+  assert.equal(socialDefaultUrl.searchParams.get('prefill_title'), 'Rooftop Set')
+  assert.equal(socialDefaultUrl.searchParams.get('prefill_date'), '2026-11-01')
+  assert.equal(socialDefaultUrl.searchParams.get('prefill_venue'), 'Main Deck')
+  assert.equal(socialDefaultUrl.searchParams.get('prefill_url'), 'https://setandsignal.com/n/ev%2F100')
+
+  // Explicit safe eventUrl overrides default
+  const socialCustomUrl = new URL(
+    buildToolboxHref('social-engine', {
+      id: 'ev-1',
+      title: 'Launch',
+      eventUrl: 'https://tickets.setandsignal.com/launch',
+    }),
+  )
+  assert.equal(socialCustomUrl.searchParams.get('prefill_url'), 'https://tickets.setandsignal.com/launch')
+
+  // Unsafe eventUrl is rejected
+  const socialBadUrl = buildToolboxHref('social-engine', {
+    id: 'ev-1',
+    title: 'Launch',
+    eventUrl: 'javascript:alert(1)',
+  })
+  assert.ok(!socialBadUrl.includes('javascript:'))
+  assert.equal(new URL(socialBadUrl).searchParams.get('prefill_url'), null)
+
+  const socialProtoRel = buildToolboxHref('social-engine', {
+    id: 'ev-1',
+    eventUrl: '//evil.example/steal',
+  })
+  assert.ok(!socialProtoRel.includes('evil.example'))
+  assert.equal(new URL(socialProtoRel).searchParams.get('prefill_url'), null)
+
+  // Settlement includes both event and eventId plus title, date, venue
+  const settlementUrl = new URL(
+    buildToolboxHref('settlement', {
+      id: 's-12',
+      title: 'Late Show',
+      date: '2026-12-31',
+      venue: 'Room A',
+    }),
+  )
+  assert.equal(settlementUrl.searchParams.get('event'), 's-12')
+  assert.equal(settlementUrl.searchParams.get('eventId'), 's-12')
+  assert.equal(settlementUrl.searchParams.get('title'), 'Late Show')
+  assert.equal(settlementUrl.searchParams.get('date'), '2026-12-31')
+  assert.equal(settlementUrl.searchParams.get('venue'), 'Room A')
+
+  // Minimal-context apps only forward event and title
+  const doorUrl = new URL(
+    buildToolboxHref('door', {
+      id: 'd-5',
+      title: 'Doors 8pm',
+      date: '2026-12-31',
+      venue: 'Ignored Venue',
+    }),
+  )
+  assert.equal(doorUrl.searchParams.get('event'), 'd-5')
+  assert.equal(doorUrl.searchParams.get('title'), 'Doors 8pm')
+  assert.equal(doorUrl.searchParams.get('date'), null)
+  assert.equal(doorUrl.searchParams.get('venue'), null)
+})
+
+test('renderToolboxBreadcrumb leads with Hub Console, skips current & console views, forwards ctx, and escapes HTML', () => {
+  const html = renderToolboxBreadcrumb(
+    'settlement',
+    { id: 'ev-1', title: 'Gala <Night>', date: '2026-10-20', venue: 'Hall & Bar' },
+    { maxSiblings: 4, hubOrigin: 'https://setandsignal.com' },
+  )
+
+  assert.ok(html.startsWith('<nav class="ss-toolbox-crumb" aria-label="Event Toolbox navigation" data-toolbox-current="settlement">'))
+  assert.ok(html.includes('<a class="ss-toolbox-crumb__hub" href="https://setandsignal.com/console">← Hub Console</a>'))
+  assert.ok(!html.includes('data-toolbox-app="settlement"'))
+  assert.ok(!html.includes('data-toolbox-app="talent-roster"'))
+  assert.ok(!html.includes('data-toolbox-app="venues"'))
+  assert.ok(html.includes('data-toolbox-app="clips-desk"'))
+  assert.ok(html.includes('data-toolbox-app="darkroom"'))
+  assert.ok(html.includes('rel="noopener noreferrer"'))
+  assert.ok(!html.includes('<Night>'))
+  assert.ok(html.includes('Gala%20%3CNight%3E'))
+
+  const siblingMatches = html.match(/data-toolbox-app="/g) || []
+  assert.equal(siblingMatches.length, 4)
+
+  // Escapes currentAppId & rejects unsafe hubUrl
+  const escaped = renderToolboxBreadcrumb('"><script>alert(1)</script>', null, {
+    hubUrl: 'javascript:alert(1)',
+    maxSiblings: 2,
+  })
+  assert.ok(escaped.includes('data-toolbox-current="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"'))
+  assert.ok(escaped.includes('href="https://setandsignal.com/console">← Hub Console</a>'))
+  assert.ok(!escaped.includes('<script>'))
+  assert.ok(!escaped.includes('javascript:'))
+  assert.equal((escaped.match(/data-toolbox-app="/g) || []).length, 2)
 })
