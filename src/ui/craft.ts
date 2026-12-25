@@ -53,6 +53,90 @@ export interface SuiteActionBarOptions {
   className?: string
 }
 
+export type ToolboxPhaseId = 'plan' | 'sell' | 'show' | 'close'
+
+export interface ToolboxEventContext {
+  id?: string | number | null
+  title?: string | null
+  date?: string | null
+  venue?: string | null
+  eventUrl?: string | null
+}
+
+export interface ToolboxAppEntry {
+  id: string
+  label: string
+  phase: ToolboxPhaseId
+  baseUrl: string
+  shortNote: string
+  internalPath?: boolean
+}
+
+export interface ToolboxPhase {
+  id: ToolboxPhaseId
+  label: string
+  shortTag: string
+  order: number
+  apps: ToolboxAppEntry[]
+}
+
+export const TOOLBOX_PHASES: readonly ToolboxPhase[] = [
+  {
+    id: 'plan',
+    label: '1 · Plan & Book',
+    shortTag: 'PLAN',
+    order: 1,
+    apps: [
+      { id: 'advance', label: 'Book & Advance', phase: 'plan', baseUrl: '/advance', shortNote: 'Holds & deal memos', internalPath: true },
+      { id: 'talent-roster', label: 'Talent Roster', phase: 'plan', baseUrl: '/console', shortNote: 'Artists & availability', internalPath: true },
+      { id: 'venues', label: 'Venues', phase: 'plan', baseUrl: '/console', shortNote: 'Rooms & specs', internalPath: true },
+      { id: 'layout', label: 'Layout', phase: 'plan', baseUrl: 'https://layout.setandsignal.com', shortNote: 'Floorplan & seating' },
+    ],
+  },
+  {
+    id: 'sell',
+    label: '2 · Sell & Promote',
+    shortTag: 'SELL',
+    order: 2,
+    apps: [
+      { id: 'opentix', label: 'OpenTix', phase: 'sell', baseUrl: 'https://tickets.setandsignal.com/admin', shortNote: 'Tickets & tiers' },
+      { id: 'openstudio', label: 'OpenStudio', phase: 'sell', baseUrl: 'https://studio.setandsignal.com', shortNote: 'Posters & graphics' },
+      { id: 'social-engine', label: 'Social Engine', phase: 'sell', baseUrl: 'https://social.setandsignal.com/console', shortNote: 'Scheduled posts & reels' },
+      { id: 'qr-studio', label: 'QR Studio', phase: 'sell', baseUrl: 'https://qr.setandsignal.com', shortNote: 'Branded QR links' },
+      { id: 'sponsors', label: 'Sponsors', phase: 'sell', baseUrl: '/sponsors', shortNote: 'Sponsor deck & fulfillments', internalPath: true },
+      { id: 'partners', label: 'Partners', phase: 'sell', baseUrl: 'https://partners.setandsignal.com', shortNote: 'Promoter & venue portal' },
+    ],
+  },
+  {
+    id: 'show',
+    label: '3 · Run the Show',
+    shortTag: 'SHOW',
+    order: 3,
+    apps: [
+      { id: 'door', label: 'Unified Door', phase: 'show', baseUrl: 'https://tickets.setandsignal.com/door', shortNote: 'Scan & guest list' },
+      { id: 'run-of-show', label: 'Run of Show', phase: 'show', baseUrl: 'https://runofshow.setandsignal.com', shortNote: 'Cues & timeline' },
+      { id: 'toolbox', label: 'S&S Toolbox', phase: 'show', baseUrl: 'https://toolbox.setandsignal.com', shortNote: 'Live LAN utilities' },
+      { id: 'dmx-god', label: 'DMX-God', phase: 'show', baseUrl: 'https://dmx.setandsignal.com', shortNote: 'Lighting control' },
+      { id: 'song-appeal', label: 'Song Appeal', phase: 'show', baseUrl: 'https://songappeal.setandsignal.com', shortNote: 'Crowd music requests' },
+      { id: 'box-office', label: 'Box Office', phase: 'show', baseUrl: 'https://boxoffice.setandsignal.com', shortNote: 'Walk-up & merch POS' },
+      { id: 'photobooth', label: 'Together, Please', phase: 'show', baseUrl: 'https://togetherplease.setandsignal.com/console/', shortNote: 'Event photobooth' },
+    ],
+  },
+  {
+    id: 'close',
+    label: '4 · Capture & Close',
+    shortTag: 'CLOSE',
+    order: 4,
+    apps: [
+      { id: 'settlement', label: 'Show Settlement', phase: 'close', baseUrl: 'https://tickets.setandsignal.com/settlement', shortNote: '1-page payout sheet' },
+      { id: 'clips-desk', label: 'Clips & Desk', phase: 'close', baseUrl: '/desk', shortNote: 'Video cuts & desk', internalPath: true },
+      { id: 'darkroom', label: 'Darkroom Vault', phase: 'close', baseUrl: 'https://darkroom.setandsignal.com', shortNote: 'Gallery & ZIP vault' },
+    ],
+  },
+]
+
+export const TOOLBOX_APPS: readonly ToolboxAppEntry[] = TOOLBOX_PHASES.flatMap((phase) => phase.apps)
+
 export const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -573,6 +657,56 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
+.ss-toolbox-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: 11px;
+  white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ss-toolbox-crumb::-webkit-scrollbar {
+  display: none;
+}
+
+.ss-toolbox-crumb__hub,
+.ss-toolbox-crumb__link {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ss-ui-border, rgba(23, 21, 15, 0.16));
+  background-color: var(--ss-ui-surface, #ffffff);
+  color: var(--ss-ui-muted, #57534a);
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ss-toolbox-crumb__hub {
+  color: var(--ss-ui-ink, #17150f);
+}
+
+.ss-toolbox-crumb__hub:hover,
+.ss-toolbox-crumb__link:hover {
+  background-color: var(--ss-ui-surface-alt, #f3f1ec);
+  color: var(--ss-ui-ink, #17150f);
+  border-color: var(--ss-ui-border, rgba(23, 21, 15, 0.28));
+}
+
+.ss-toolbox-crumb__hub:focus-visible,
+.ss-toolbox-crumb__link:focus-visible {
+  outline: var(--ss-focus-ring);
+  outline-offset: var(--ss-focus-offset);
+}
+
 @media (prefers-color-scheme: dark) {
   .ss-confirm-dialog,
   .ss-shortcut-dialog,
@@ -592,8 +726,23 @@ dialog::backdrop {
   .ss-suite-bar__slug,
   .ss-suite-bar__item:hover,
   .ss-suite-bar__item.is-active,
-  .ss-suite-bar__badge {
+  .ss-suite-bar__badge,
+  .ss-toolbox-crumb__hub:hover,
+  .ss-toolbox-crumb__link:hover {
     background-color: var(--ss-ui-surface-alt, #24221e);
+  }
+
+  .ss-toolbox-crumb__hub,
+  .ss-toolbox-crumb__link {
+    background-color: var(--ss-ui-surface, #1b1a17);
+    color: var(--ss-ui-muted, #b8b3a6);
+    border-color: var(--ss-ui-border, rgba(243, 241, 234, 0.2));
+  }
+
+  .ss-toolbox-crumb__hub,
+  .ss-toolbox-crumb__hub:hover,
+  .ss-toolbox-crumb__link:hover {
+    color: var(--ss-ui-ink, #f3f1ea);
   }
 
   .ss-shortcut-dialog__kbd {
@@ -613,6 +762,8 @@ dialog::backdrop {
   .ss-shortcut-dialog,
   .ss-shortcut-dialog::backdrop,
   .ss-suite-bar__item,
+  .ss-toolbox-crumb__hub,
+  .ss-toolbox-crumb__link,
   .ss-btn-primary-solid,
   .ss-btn-ghost {
     transition: none;
@@ -715,4 +866,146 @@ export function renderSuiteActionBar(
   }
 
   return `<nav${idAttr} class="${escapeHtml(classes)}" aria-label="${escapeHtml(ariaLabel)}">${contextHtml}<div class="ss-suite-bar__actions">${links.join('')}</div></nav>`
+}
+
+const TOOLBOX_HUB_CONSOLE_URL = 'https://setandsignal.com/console'
+const TOOLBOX_FULL_CONTEXT_IDS = new Set([
+  'advance',
+  'sponsors',
+  'settlement',
+  'openstudio',
+  'qr-studio',
+])
+const TOOLBOX_MINIMAL_CONTEXT_IDS = new Set([
+  'door',
+  'opentix',
+  'clips-desk',
+  'darkroom',
+  'run-of-show',
+  'toolbox',
+  'dmx-god',
+  'song-appeal',
+  'layout',
+  'photobooth',
+  'partners',
+  'box-office',
+])
+const TOOLBOX_CONSOLE_VIEW_IDS = new Set(['talent-roster', 'venues'])
+
+function cleanToolboxText(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return ''
+  return String(value).trim()
+}
+
+function sanitizeToolboxOrigin(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const stripped = String(raw).trim().replace(/\/+$/, '')
+  if (!stripped) return null
+  const safe = sanitizeCraftHref(stripped)
+  if (!safe || !/^https?:\/\/[^/?#\s]+$/i.test(safe)) return null
+  return safe
+}
+
+/** Build a context-forwarding URL for an Event Toolbox app with strict URL sanitization. */
+export function buildToolboxHref(
+  toolId: string,
+  ctx?: ToolboxEventContext | null,
+  options?: { hubOrigin?: string },
+): string {
+  const app = TOOLBOX_APPS.find((entry) => entry.id === toolId)
+  if (!app) return TOOLBOX_HUB_CONSOLE_URL
+
+  const safeOrigin = sanitizeToolboxOrigin(options?.hubOrigin)
+  const rawBase = app.internalPath && safeOrigin ? `${safeOrigin}${app.baseUrl}` : app.baseUrl
+  const base = sanitizeCraftHref(rawBase) ?? app.baseUrl
+
+  const id = cleanToolboxText(ctx?.id)
+  const title = cleanToolboxText(ctx?.title)
+  const date = cleanToolboxText(ctx?.date)
+  const venue = cleanToolboxText(ctx?.venue)
+  const rawEventUrl = cleanToolboxText(ctx?.eventUrl)
+
+  const params: Array<[string, string]> = []
+
+  if (app.id === 'social-engine') {
+    if (title) params.push(['prefill_title', title])
+    if (date) params.push(['prefill_date', date])
+    if (venue) params.push(['prefill_venue', venue])
+    if (rawEventUrl) {
+      const safeEventUrl = sanitizeCraftHref(rawEventUrl)
+      if (safeEventUrl) params.push(['prefill_url', safeEventUrl])
+    } else if (id) {
+      params.push(['prefill_url', `https://setandsignal.com/n/${encodeURIComponent(id)}`])
+    }
+  } else if (TOOLBOX_FULL_CONTEXT_IDS.has(app.id)) {
+    if (id) params.push(['event', id])
+    if (app.id === 'settlement' && id) params.push(['eventId', id])
+    if (title) params.push(['title', title])
+    if (date) params.push(['date', date])
+    if (venue) params.push(['venue', venue])
+  } else if (TOOLBOX_MINIMAL_CONTEXT_IDS.has(app.id)) {
+    if (id) params.push(['event', id])
+    if (title) params.push(['title', title])
+  }
+
+  if (params.length === 0) return base
+
+  const query = params
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&')
+  const sep = base.includes('?') ? '&' : '?'
+  return sanitizeCraftHref(`${base}${sep}${query}`) ?? base
+}
+
+/** Render a calm, single-line Event Toolbox breadcrumb bar leading back to Hub Console. */
+export function renderToolboxBreadcrumb(
+  currentAppId: string,
+  ctx?: ToolboxEventContext | null,
+  options?: { hubUrl?: string; maxSiblings?: number; hubOrigin?: string },
+): string {
+  const safeCurrentId = cleanToolboxText(currentAppId)
+  const hubHref = sanitizeCraftHref(options?.hubUrl) ?? TOOLBOX_HUB_CONSOLE_URL
+  const rawMax = options?.maxSiblings
+  const maxSiblings =
+    typeof rawMax === 'number' && Number.isFinite(rawMax)
+      ? Math.max(0, Math.floor(rawMax))
+      : 4
+
+  const phaseOrder = new Map<ToolboxPhaseId, number>()
+  for (const phase of TOOLBOX_PHASES) phaseOrder.set(phase.id, phase.order)
+
+  const currentApp = TOOLBOX_APPS.find((entry) => entry.id === safeCurrentId)
+  const currentOrder = currentApp ? (phaseOrder.get(currentApp.phase) ?? 0) : 0
+
+  const candidates = TOOLBOX_APPS
+    .map((app, index) => ({ app, index, order: phaseOrder.get(app.phase) ?? 0 }))
+    .filter(({ app }) => app.id !== safeCurrentId && !TOOLBOX_CONSOLE_VIEW_IDS.has(app.id))
+
+  if (currentApp) {
+    candidates.sort((a, b) => {
+      const distA = Math.abs(a.order - currentOrder)
+      const distB = Math.abs(b.order - currentOrder)
+      if (distA !== distB) return distA - distB
+      if (a.order !== b.order) return a.order - b.order
+      return a.index - b.index
+    })
+  }
+
+  const parts: string[] = [
+    `<a class="ss-toolbox-crumb__hub" href="${escapeHtml(hubHref)}">← Hub Console</a>`,
+  ]
+
+  for (const { app } of candidates.slice(0, maxSiblings)) {
+    const href = sanitizeCraftHref(
+      buildToolboxHref(app.id, ctx, { hubOrigin: options?.hubOrigin }),
+    )
+    if (!href) continue
+    const isExternal = !app.internalPath && /^https?:\/\//i.test(href)
+    const relAttr = isExternal ? ' rel="noopener noreferrer"' : ''
+    parts.push(
+      `<a class="ss-toolbox-crumb__link" href="${escapeHtml(href)}" data-toolbox-app="${escapeHtml(app.id)}"${relAttr}>${escapeHtml(app.label)}</a>`,
+    )
+  }
+
+  return `<nav class="ss-toolbox-crumb" aria-label="Event Toolbox navigation" data-toolbox-current="${escapeHtml(safeCurrentId)}">${parts.join('')}</nav>`
 }
