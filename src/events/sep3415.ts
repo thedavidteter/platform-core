@@ -110,25 +110,19 @@ export async function verifyWebhookEndpoint(params: {
 
   // Method 2: /.well-known/mcp-webhook-receiver.json receiver declaration
   try {
-    const wkAc = new AbortController()
-    const wkTimer = setTimeout(() => wkAc.abort(), timeoutMs)
-    try {
-      const wkRes = await fetcher(`${check.url.origin}/.well-known/mcp-webhook-receiver.json`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        redirect: 'manual',
-        signal: wkAc.signal,
-      })
-      if (wkRes.status >= 200 && wkRes.status < 300) {
-        const meta = (await wkRes.json().catch(() => null)) as Record<string, unknown> | null
-        const receivers = meta && Array.isArray(meta.receivers) ? meta.receivers.map(String) : []
-        const single = meta && typeof meta.url === 'string' ? meta.url : ''
-        if (receivers.includes(normalizedUrl) || receivers.includes(check.url.origin) || single === normalizedUrl) {
-          return { ok: true, method: 'well-known' }
-        }
+    const wkRes = await fetcher(`${check.url.origin}/.well-known/mcp-webhook-receiver.json`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (wkRes.status >= 200 && wkRes.status < 300) {
+      const meta = (await wkRes.json().catch(() => null)) as Record<string, unknown> | null
+      const receivers = meta && Array.isArray(meta.receivers) ? meta.receivers.map(String) : []
+      const single = meta && typeof meta.url === 'string' ? meta.url : ''
+      if (receivers.includes(normalizedUrl) || receivers.includes(check.url.origin) || single === normalizedUrl) {
+        return { ok: true, method: 'well-known' }
       }
-    } finally {
-      clearTimeout(wkTimer)
     }
   } catch {
     // Fall through to signed echo challenge.
@@ -147,8 +141,6 @@ export async function verifyWebhookEndpoint(params: {
     timestamp: new Date(ts * 1000).toISOString(),
   })
   const signature = await signStandardWebhook(params.secret, webhookId, ts, rawBody)
-  const ac = new AbortController()
-  const timer = setTimeout(() => ac.abort(), timeoutMs)
   try {
     const res = await fetcher(normalizedUrl, {
       method: 'POST',
@@ -160,7 +152,7 @@ export async function verifyWebhookEndpoint(params: {
       }),
       body: rawBody,
       redirect: 'manual',
-      signal: ac.signal,
+      signal: AbortSignal.timeout(timeoutMs),
     })
     if (res.status >= 300 && res.status < 400) return { ok: false, reason: 'verification_redirect_blocked' }
     if (!res.ok) return { ok: false, reason: `verification_http_${res.status}` }
@@ -169,8 +161,6 @@ export async function verifyWebhookEndpoint(params: {
     return { ok: true, method: 'echo' }
   } catch (err) {
     return { ok: false, reason: `verification_error:${String((err as Error)?.message || err).slice(0, 120)}` }
-  } finally {
-    clearTimeout(timer)
   }
 }
 
@@ -224,8 +214,6 @@ export async function deliverStandardWebhook(params: {
 
   const ts = params.timestampSec ?? Math.floor(Date.now() / 1000)
   const signature = await signStandardWebhook(params.secret, webhookId, ts, rawBody, params.prevSecret)
-  const ac = new AbortController()
-  const timer = setTimeout(() => ac.abort(), params.timeoutMs ?? 5000)
   try {
     const res = await fetcher(check.url.toString(), {
       method: 'POST',
@@ -238,7 +226,7 @@ export async function deliverStandardWebhook(params: {
       }),
       body: rawBody,
       redirect: 'manual',
-      signal: ac.signal,
+      signal: AbortSignal.timeout(params.timeoutMs ?? 5000),
     })
     if (res.status >= 300 && res.status < 400) {
       return { ok: false, status: res.status, webhookId, terminal: false, error: 'redirect_blocked' }
@@ -261,7 +249,5 @@ export async function deliverStandardWebhook(params: {
       terminal: false,
       error: String((err as Error)?.message || err).slice(0, 200),
     }
-  } finally {
-    clearTimeout(timer)
   }
 }
