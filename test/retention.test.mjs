@@ -8,14 +8,22 @@ import {
   RETENTION_CSS,
   SS_UI_JS,
   auditDarkPatterns,
+  computeCompetitorFeeLoss,
+  computeProducerStakes,
+  computeRealSeatStakes,
   computeSmartEventDefaults,
+  computeStreakState,
   renderGoalGradientHtml,
   renderOwnershipBarHtml,
 } from '../src/ui/index.ts'
 import {
   RETENTION_CSS as RETENTION_CSS_ROOT,
   auditDarkPatterns as auditDarkPatternsRoot,
+  computeCompetitorFeeLoss as computeCompetitorFeeLossRoot,
+  computeProducerStakes as computeProducerStakesRoot,
+  computeRealSeatStakes as computeRealSeatStakesRoot,
   computeSmartEventDefaults as computeSmartEventDefaultsRoot,
+  computeStreakState as computeStreakStateRoot,
   renderGoalGradientHtml as renderGoalGradientHtmlRoot,
   renderOwnershipBarHtml as renderOwnershipBarHtmlRoot,
 } from '../src/index.ts'
@@ -134,6 +142,10 @@ function loadSsUiRuntime(withLocalStorage = true) {
 
 test('retention exports are re-exported from root and ui index', () => {
   assert.equal(computeSmartEventDefaultsRoot, computeSmartEventDefaults)
+  assert.equal(computeCompetitorFeeLossRoot, computeCompetitorFeeLoss)
+  assert.equal(computeRealSeatStakesRoot, computeRealSeatStakes)
+  assert.equal(computeStreakStateRoot, computeStreakState)
+  assert.equal(computeProducerStakesRoot, computeProducerStakes)
   assert.equal(RETENTION_CSS_ROOT, RETENTION_CSS)
   assert.equal(renderGoalGradientHtmlRoot, renderGoalGradientHtml)
   assert.equal(renderOwnershipBarHtmlRoot, renderOwnershipBarHtml)
@@ -285,6 +297,288 @@ test('auditDarkPatterns detects all dark pattern categories (positive cases)', (
     assert.ok(f.match.length > 0)
     assert.ok(f.snippet.length > 0)
   }
+})
+
+test('computeCompetitorFeeLoss estimates ~18% + 179c/ticket and clamps bad inputs', () => {
+  // $20 face, 1 ticket: round(2000 * 0.18 + 179) = 539c ($5.39)
+  const single = computeCompetitorFeeLoss(2000)
+  assert.deepEqual(single, {
+    feeLossCents: 539,
+    formattedLoss: '$5.39',
+    annual12ShowLossCents: 6468,
+  })
+
+  // $25 face, 200 tickets -> comma formatting
+  const bulk = computeCompetitorFeeLoss(2500, 200)
+  assert.equal(bulk.feeLossCents, 629 * 200)
+  assert.equal(bulk.formattedLoss, '$1,258.00')
+  assert.equal(bulk.annual12ShowLossCents, 629 * 200 * 12)
+
+  // Fractional qty floors cleanly
+  assert.equal(computeCompetitorFeeLoss(2000, 2.9).feeLossCents, 539 * 2)
+
+  // Zero, negative, NaN, Infinity clamped cleanly to 0
+  for (const [face, qty] of [
+    [0, 5],
+    [-2000, 2],
+    [2000, 0],
+    [2000, -3],
+    [NaN, 2],
+    [2000, NaN],
+    [Infinity, 1],
+    [2000, Infinity],
+  ]) {
+    assert.deepEqual(computeCompetitorFeeLoss(face, qty), {
+      feeLossCents: 0,
+      formattedLoss: '$0.00',
+      annual12ShowLossCents: 0,
+    })
+  }
+})
+
+test('computeRealSeatStakes emits only honest seat/deadline pressure and never fabricates scarcity', () => {
+  const now = new Date('2026-12-25T12:00:00Z')
+
+  // Low fill, many remaining, no deadline -> null
+  assert.equal(computeRealSeatStakes({ soldCount: 20, capacity: 100, now }), null)
+  // Sold out, no deadline -> null
+  assert.equal(computeRealSeatStakes({ soldCount: 100, capacity: 100, now }), null)
+  // No capacity, no deadline -> null
+  assert.equal(computeRealSeatStakes({ soldCount: 10, capacity: 0, now }), null)
+  // Bad numbers -> null
+  assert.equal(computeRealSeatStakes({ soldCount: NaN, capacity: -10, now }), null)
+  // Deadline beyond 48h -> null
+  assert.equal(
+    computeRealSeatStakes({
+      soldCount: 10,
+      capacity: 100,
+      salesEndAt: '2026-12-27T12:01:00Z',
+      now,
+    }),
+    null,
+  )
+  // Past deadline -> null
+  assert.equal(
+    computeRealSeatStakes({
+      soldCount: 10,
+      capacity: 100,
+      salesEndAt: '2026-12-25T11:59:00Z',
+      now,
+    }),
+    null,
+  )
+  // Invalid deadline string -> null
+  assert.equal(
+    computeRealSeatStakes({ soldCount: 10, capacity: 100, salesEndAt: 'not-a-date', now }),
+    null,
+  )
+
+  // fillPct >= 60 (remaining > 15)
+  const sixty = computeRealSeatStakes({ soldCount: 60, capacity: 100, now })
+  assert.ok(sixty)
+  assert.equal(sixty.remaining, 40)
+  assert.equal(sixty.fillPct, 60)
+  assert.match(sixty.seatMessage, /60% claimed/)
+  assert.match(sixty.seatMessage, /40 of 100 tickets remaining/)
+  assert.equal(sixty.deadlineHours, null)
+  assert.equal(sixty.deadlineMessage, null)
+  assert.deepEqual(auditDarkPatterns(`<p>${sixty.seatMessage}</p>`), [])
+
+  // remaining <= 15 even when fillPct < 60
+  const lowRemaining = computeRealSeatStakes({ soldCount: 5, capacity: 20, now })
+  assert.ok(lowRemaining)
+  assert.equal(lowRemaining.remaining, 15)
+  assert.equal(lowRemaining.fillPct, 25)
+  assert.match(lowRemaining.seatMessage, /15 tickets left of 20/)
+  assert.deepEqual(auditDarkPatterns(`<p>${lowRemaining.seatMessage}</p>`), [])
+
+  // Singular ticket left + sub-1-hour deadline
+  const lastOne = computeRealSeatStakes({
+    soldCount: 99,
+    capacity: 100,
+    salesEndAt: '2026-12-25T12:30:00Z',
+    now,
+  })
+  assert.ok(lastOne)
+  assert.equal(lastOne.remaining, 1)
+  assert.equal(lastOne.fillPct, 99)
+  assert.match(lastOne.seatMessage, /1 ticket left of 100/)
+  assert.equal(lastOne.deadlineHours, 1)
+  assert.equal(lastOne.deadlineMessage, 'Current ticket tier closes in under 1 hour')
+  assert.deepEqual(auditDarkPatterns(`<p>${lastOne.seatMessage} ${lastOne.deadlineMessage}</p>`), [])
+
+  // Deadline-only when capacity is 0 and within exactly 48h
+  const deadlineOnly = computeRealSeatStakes({
+    soldCount: 0,
+    capacity: 0,
+    salesEndAt: '2026-12-27T12:00:00Z',
+    now,
+  })
+  assert.deepEqual(deadlineOnly, {
+    remaining: 0,
+    fillPct: 0,
+    seatMessage: null,
+    deadlineHours: 48,
+    deadlineMessage: 'Current ticket tier closes in 48 hours',
+  })
+})
+
+test('computeStreakState tracks real streaks, deduplicates days, ignores future/bad dates, and maps tiers', () => {
+  // Empty
+  assert.deepEqual(computeStreakState([], '2026-12-25'), {
+    currentStreak: 0,
+    bestStreak: 0,
+    playedToday: false,
+    atRisk: false,
+    tier: 'First-Timer',
+    nextTierAt: 2,
+  })
+
+  // Played today only -> First-Timer, not at risk
+  assert.deepEqual(computeStreakState(['2026-12-25T20:00:00Z'], '2026-12-25'), {
+    currentStreak: 1,
+    bestStreak: 1,
+    playedToday: true,
+    atRisk: false,
+    tier: 'First-Timer',
+    nextTierAt: 2,
+  })
+
+  // Played yesterday + day before, not today -> Regular, atRisk: true
+  assert.deepEqual(
+    computeStreakState(
+      ['2026-12-23', '2026-12-24', '2026-12-24T23:00:00Z', 'invalid', '2026-02-30', '2026-12-26'],
+      '2026-12-25',
+    ),
+    {
+      currentStreak: 2,
+      bestStreak: 2,
+      playedToday: false,
+      atRisk: true,
+      tier: 'Regular',
+      nextTierAt: 5,
+    },
+  )
+
+  // Broken current streak preserves bestStreak & earned tier (Front-Row Insider)
+  assert.deepEqual(
+    computeStreakState(
+      ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'],
+      '2026-12-25',
+    ),
+    {
+      currentStreak: 0,
+      bestStreak: 5,
+      playedToday: false,
+      atRisk: false,
+      tier: 'Front-Row Insider',
+      nextTierAt: 10,
+    },
+  )
+
+  // 10-day streak -> Scene Legend, nextTierAt: null
+  const tenDays = [
+    '2026-12-16',
+    '2026-12-17',
+    '2026-12-18',
+    '2026-12-19',
+    '2026-12-20',
+    '2026-12-21',
+    '2026-12-22',
+    '2026-12-23',
+    '2026-12-24',
+    '2026-12-25',
+  ]
+  assert.deepEqual(computeStreakState(tenDays, '2026-12-25'), {
+    currentStreak: 10,
+    bestStreak: 10,
+    playedToday: true,
+    atRisk: false,
+    tier: 'Scene Legend',
+    nextTierAt: null,
+  })
+})
+
+test('computeProducerStakes calculates fees defeated, mastery tiers, and honest prep risks', () => {
+  // New Producer with defaults & omitted optional flags (no spurious risks)
+  const starter = computeProducerStakes({ showsRun: 1, totalTickets: 50 })
+  assert.equal(starter.junkFeesDefeatedCents, computeCompetitorFeeLoss(2000, 50).feeLossCents)
+  assert.equal(starter.masteryTier, 'New Producer')
+  assert.equal(starter.nextTierShows, 3)
+  assert.deepEqual(starter.risks, [])
+
+  // Mastery tier boundaries
+  assert.equal(computeProducerStakes({ showsRun: 3, totalTickets: 100 }).masteryTier, 'Local Builder')
+  assert.equal(computeProducerStakes({ showsRun: 3, totalTickets: 100 }).nextTierShows, 10)
+  assert.equal(computeProducerStakes({ showsRun: 10, totalTickets: 500 }).masteryTier, 'House Favorite')
+  assert.equal(computeProducerStakes({ showsRun: 10, totalTickets: 500 }).nextTierShows, 25)
+  assert.equal(computeProducerStakes({ showsRun: 25, totalTickets: 2000 }).masteryTier, 'Scene Fixture')
+  assert.equal(computeProducerStakes({ showsRun: 25, totalTickets: 2000 }).nextTierShows, null)
+
+  // Missing prep flags + imminent show with no active tools
+  const atRisk = computeProducerStakes({
+    showsRun: -2,
+    totalTickets: NaN,
+    avgTicketCents: 3000,
+    activeTools: [],
+    hasPoster: false,
+    hasTiers: false,
+    hasPromo: false,
+    daysUntilShow: 2,
+  })
+  assert.equal(atRisk.junkFeesDefeatedCents, 0)
+  assert.equal(atRisk.masteryTier, 'New Producer')
+  assert.deepEqual(
+    atRisk.risks.map((r) => r.id),
+    ['missing-poster', 'missing-tiers', 'missing-promo', 'unlinked-tools'],
+  )
+  assert.match(atRisk.risks[0].stake, /in 2d/)
+  for (const risk of atRisk.risks) {
+    assert.ok(risk.actionLabel.length > 0)
+    assert.deepEqual(auditDarkPatterns(`<p>${risk.stake}</p><button>${risk.actionLabel}</button>`), [])
+  }
+
+  // All ready -> no risks
+  const ready = computeProducerStakes({
+    showsRun: 5,
+    totalTickets: 300,
+    avgTicketCents: 2500,
+    activeTools: ['poster', 'tickets'],
+    hasPoster: true,
+    hasTiers: true,
+    hasPromo: true,
+    daysUntilShow: 1,
+  })
+  assert.equal(ready.junkFeesDefeatedCents, computeCompetitorFeeLoss(2500, 300).feeLossCents)
+  assert.deepEqual(ready.risks, [])
+})
+
+test('auditDarkPatterns ignores controlled template checked attributes and flags literal ones', () => {
+  const controlledTemplates = `
+    <form>
+      <input type="checkbox" id="textIt" name="textIt" checked="{{ textIt }}">
+      <input type="checkbox" name="marketing" checked='{{ marketingOptIn }}'>
+      <input type="checkbox" name="sms" checked={{ smsOptIn }}>
+      <input type="checkbox" name="promo" checked={promoOptIn}>
+      <input type="checkbox" name="newsletter" checked={state.newsletter && true}>
+      <input type="checkbox" name="updates" checked="{ updatesEnabled }">
+    </form>
+  `
+  assert.deepEqual(auditDarkPatterns(controlledTemplates), [])
+
+  const literalPrechecked = `
+    <form>
+      <input type="checkbox" name="marketing" checked>
+      <input type="checkbox" name="sms" checked="">
+      <input type="checkbox" name="newsletter" checked=''>
+      <input type="checkbox" name="promo" checked="checked">
+      <input type="checkbox" name="textIt" checked="true">
+      <input type="checkbox" name="smsAlerts" checked=checked>
+      <input type="checkbox" name="promoAlerts" checked=true>
+    </form>
+  `
+  const findings = auditDarkPatterns(literalPrechecked)
+  assert.equal(findings.filter((f) => f.kind === 'prechecked_opt_in').length, 7)
 })
 
 test('auditDarkPatterns allows clean ethical markup (negative cases)', () => {
