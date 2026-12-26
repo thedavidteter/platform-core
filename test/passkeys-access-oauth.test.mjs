@@ -20,6 +20,7 @@ import {
   approveAuthorize,
   exchangeToken,
   registerClient,
+  readOAuthRequest,
   revokeToken,
   startAuthorize,
   userinfo,
@@ -273,4 +274,61 @@ test('federation POST /_platform/orgs/:id/support-session requires reason and lo
   assert.equal((await ok.json()).logged, true)
   assert.equal(logged[0].minutes, 60) // clamped to max 60
   assert.match(renderSupportLogSchema({ tablePrefix: 'ot_' }), /CREATE TABLE IF NOT EXISTS ot_support_log/)
+})
+
+test('buildHubAuthorizeUrl and startAuthorize propagate prompt=login and disable silent first-party auto-approve', async () => {
+  const { buildHubAuthorizeUrl, normalizeHubPrompt } = await import('../src/accounts/hub.ts')
+  assert.equal(normalizeHubPrompt('login'), 'login')
+  assert.equal(normalizeHubPrompt('SELECT_ACCOUNT'), 'select_account')
+  assert.equal(normalizeHubPrompt('invalid'), undefined)
+
+  const authUrl = await buildHubAuthorizeUrl(
+    { origin: 'https://setandsignal.com', fetcher: { fetch } },
+    {
+      clientId: 'ssc_test.sig',
+      redirectUri: 'https://stateman.setandsignal.com/signin/callback',
+      state: 'st1',
+      verifier: 'v'.repeat(48),
+      scope: 'signin',
+      prompt: 'login',
+    },
+  )
+  assert.equal(new URL(authUrl).searchParams.get('prompt'), 'login')
+
+  const store = new Map()
+  const kv = {
+    async get(k) { return store.get(k) ?? null },
+    async put(k, v) { store.set(k, v) },
+    async delete(k) { store.delete(k) },
+  }
+  const deps = {
+    kv,
+    kvKey: (k) => k,
+    siteHost: 'setandsignal.com',
+    secret: 'test-secret-key-0123456789abcdef',
+    roleOk: () => true,
+    mintJwt: async () => 'jwt',
+    loadPats: async () => ({}),
+    savePats: async () => {},
+  }
+  const reg = await registerClient(deps, {
+    client_name: 'Stateman',
+    redirect_uris: ['https://stateman.setandsignal.com/signin/callback'],
+  })
+  const challenge = b64urlEncode(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('v'.repeat(48)))))
+  const res = await startAuthorize(deps, new URLSearchParams({
+    response_type: 'code',
+    client_id: reg.body.client_id,
+    redirect_uri: 'https://stateman.setandsignal.com/signin/callback',
+    state: 'st1',
+    scope: SIGNIN_SCOPE,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    prompt: 'login',
+  }))
+  assert.equal(res.status, 302)
+  const rid = new URL(res.location, 'https://setandsignal.com').searchParams.get('req')
+  const saved = await readOAuthRequest(deps, rid)
+  assert.equal(saved.prompt, 'login')
+  assert.equal(saved.first, false)
 })
