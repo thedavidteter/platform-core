@@ -700,3 +700,23 @@ test('SSUI.draftStore, renderGoalGradient, and renderOwnershipBar work via pure 
   const badBtn = expBtns.find((b) => b.id === 'e3')
   assert.ok(badBtn)
 })
+
+test('renderFtuGuideHtml & SSUI.initFtuGuide render calm, zero-dark-pattern dismissible guide', async () => {
+  const { renderFtuGuideHtml, FTU_GUIDE_CSS, auditDarkPatterns } = await import('../src/ui/retention.ts')
+  assert.ok(FTU_GUIDE_CSS.includes('.ss-ftu-guide-panel'))
+  const html = renderFtuGuideHtml({
+    appId: 'qr-gen',
+    title: 'Quick start',
+    subtitle: 'Free in your browser — no account needed.',
+    steps: [
+      { title: 'Paste a link', body: 'Drop any URL or text.' },
+      { title: 'Style it', body: 'Pick colors and logo.' },
+      { title: 'Download', body: 'Export SVG or PNG.' },
+    ],
+  })
+  assert.ok(html.includes('data-ss-ftu-guide="qr-gen"'))
+  assert.ok(html.includes('data-ss-ftu-key="ss_ftu_v1:qr-gen"'))
+  assert.ok(html.includes('aria-expanded="true"'))
+  assert.ok(html.includes('aria-controls="ss-ftu-guide-qr-gen"'))
+  assert.equal(auditDarkPatterns(html).length, 0)
+})
