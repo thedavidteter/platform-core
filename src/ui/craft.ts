@@ -108,6 +108,8 @@ export const TOOLBOX_PHASES: readonly ToolboxPhase[] = [
       { id: 'qr-studio', label: 'QR Studio', phase: 'sell', baseUrl: 'https://qr.setandsignal.com', shortNote: 'Branded QR links', feature: 'qr' },
       { id: 'sponsors', label: 'Sponsors', phase: 'sell', baseUrl: '/sponsors', shortNote: 'Sponsor deck & fulfillments', feature: 'sponsors', internalPath: true },
       { id: 'partners', label: 'Partners', phase: 'sell', baseUrl: 'https://partners.setandsignal.com', shortNote: 'Promoter & venue portal', feature: 'partners' },
+      { id: 'stateman', label: 'Stateman', phase: 'sell', baseUrl: 'https://stateman.setandsignal.com', shortNote: 'Brand sites & static CMS', feature: 'sites' },
+      { id: 'indie-webring', label: 'Indie Webring', phase: 'sell', baseUrl: 'https://webring.teter.rocks', shortNote: 'Reciprocal catalog graph', feature: 'webring' },
     ],
   },
   {

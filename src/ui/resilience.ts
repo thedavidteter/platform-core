@@ -1779,6 +1779,63 @@ export const SS_UI_JS = `/* ss-ui.js — Zero-dependency UI resilience & onboard
     return bar;
   }
 
+  /**
+   * Wire a dismissible, re-openable First-Time User guide element (localStorage + Esc + ARIA).
+   */
+  function initFtuGuide(rootOrSelector) {
+    var root = typeof rootOrSelector === 'string'
+      ? (document && document.querySelector ? document.querySelector(rootOrSelector) : null)
+      : rootOrSelector;
+    if (!root || !root.querySelector) return null;
+    var appId = root.getAttribute('data-ss-ftu-guide') || 'app';
+    var key = root.getAttribute('data-ss-ftu-key') || ('ss_ftu_v1:' + appId);
+    var toggle = root.querySelector('[data-ss-ftu-toggle]');
+    var panel = root.querySelector('.ss-ftu-guide-panel');
+    var dismiss = root.querySelector('[data-ss-ftu-dismiss]');
+    if (!toggle || !panel) return null;
+
+    function readDismissed() {
+      try { return global.localStorage && global.localStorage.getItem(key) === '1'; } catch (e) { return false; }
+    }
+    function writeDismissed(val) {
+      try {
+        if (!global.localStorage) return;
+        if (val) global.localStorage.setItem(key, '1');
+        else global.localStorage.removeItem(key);
+      } catch (e) {}
+    }
+    function setOpen(open) {
+      panel.hidden = !open;
+      if (open) panel.removeAttribute('hidden');
+      else panel.setAttribute('hidden', '');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    setOpen(!readDismissed());
+
+    toggle.addEventListener('click', function () {
+      var nextOpen = Boolean(panel.hidden);
+      setOpen(nextOpen);
+      if (nextOpen) writeDismissed(false);
+    });
+    if (dismiss) {
+      dismiss.addEventListener('click', function () {
+        setOpen(false);
+        writeDismissed(true);
+        if (toggle.focus) toggle.focus();
+      });
+    }
+    panel.addEventListener('keydown', function (ev) {
+      if (ev && ev.key === 'Escape') {
+        setOpen(false);
+        writeDismissed(true);
+        if (toggle.focus) toggle.focus();
+      }
+    });
+
+    return { setOpen: setOpen, key: key };
+  }
+
   global.SSUI = {
     setBusy: setBusy,
     setProgress: setProgress,
@@ -1786,6 +1843,7 @@ export const SS_UI_JS = `/* ss-ui.js — Zero-dependency UI resilience & onboard
     showAlert: showAlert,
     clearAlert: clearAlert,
     renderFtu: renderFtu,
+    initFtuGuide: initFtuGuide,
     isImeComposing: isImeComposing,
     bindLightDismiss: bindLightDismiss,
     ssConfirm: ssConfirm,

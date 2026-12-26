@@ -1083,3 +1083,141 @@ export function auditDarkPatterns(html: string): DarkPatternFinding[] {
 
   return findings
 }
+
+export interface FtuGuideStep {
+  title: string
+  body: string
+}
+
+export interface FtuGuideOptions {
+  appId: string
+  title: string
+  subtitle?: string
+  steps: readonly FtuGuideStep[]
+  storageKey?: string
+  triggerLabel?: string
+  dismissLabel?: string
+}
+
+export const FTU_GUIDE_CSS = `
+.ss-ftu-guide-wrap {
+  position: relative;
+  display: inline-block;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+.ss-ftu-guide-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ss-ui-border, rgba(128,128,128,.35));
+  background: var(--ss-ui-surface, transparent);
+  color: var(--ss-ui-ink, inherit);
+  font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+}
+.ss-ftu-guide-trigger:focus-visible {
+  outline: 2px solid var(--ss-ui-focus, #2563eb);
+  outline-offset: 2px;
+}
+.ss-ftu-guide-panel {
+  margin-top: 10px;
+  max-width: 680px;
+  border-radius: 12px;
+  border: 1px solid var(--ss-ui-border, rgba(128,128,128,.32));
+  background: var(--ss-ui-surface, #1b1a17);
+  color: var(--ss-ui-ink, #f3f1ea);
+  padding: 16px 18px;
+}
+.ss-ftu-guide-panel[hidden] { display: none !important; }
+.ss-ftu-guide-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ss-ftu-guide-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.ss-ftu-guide-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ss-ui-muted, #b8b3a6);
+}
+.ss-ftu-guide-close {
+  border: 1px solid var(--ss-ui-border, rgba(128,128,128,.35));
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ss-ftu-guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.ss-ftu-guide-step {
+  border: 1px solid var(--ss-ui-border, rgba(128,128,128,.22));
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--ss-ui-surface-alt, rgba(128,128,128,.08));
+}
+.ss-ftu-guide-step strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.ss-ftu-guide-step p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ss-ui-muted, #b8b3a6);
+}
+`
+
+/**
+ * Render a calm, dismissible, re-openable First-Time User (FTU) guide block.
+ * State persists client-side under `ss_ftu_v1:<appId>` via `SSUI.initFtuGuide`.
+ */
+export function renderFtuGuideHtml(opts: FtuGuideOptions): string {
+  const safeAppId = String(opts.appId || 'app').replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'app'
+  const storageKey = opts.storageKey || `ss_ftu_v1:${safeAppId}`
+  const panelId = `ss-ftu-guide-${safeAppId}`
+  const triggerLabel = opts.triggerLabel || '? Quick guide'
+  const dismissLabel = opts.dismissLabel || 'Got it'
+  const subtitleHtml = opts.subtitle
+    ? `<p class="ss-ftu-guide-sub">${escapeHtml(opts.subtitle)}</p>`
+    : ''
+  const stepsHtml = opts.steps
+    .slice(0, 4)
+    .map(
+      (step, i) =>
+        `<li class="ss-ftu-guide-step"><strong>${i + 1}. ${escapeHtml(step.title)}</strong><p>${escapeHtml(step.body)}</p></li>`,
+    )
+    .join('')
+
+  return (
+    `<div class="ss-ftu-guide-wrap" data-ss-ftu-guide="${escapeHtml(safeAppId)}" data-ss-ftu-key="${escapeHtml(storageKey)}">` +
+    `<button type="button" class="ss-ftu-guide-trigger" data-ss-ftu-toggle aria-expanded="true" aria-controls="${escapeHtml(panelId)}">${escapeHtml(triggerLabel)}</button>` +
+    `<section class="ss-ftu-guide-panel" id="${escapeHtml(panelId)}" role="region" aria-label="${escapeHtml(opts.title)}">` +
+    `<div class="ss-ftu-guide-head">` +
+    `<div><h2 class="ss-ftu-guide-title">${escapeHtml(opts.title)}</h2>${subtitleHtml}</div>` +
+    `<button type="button" class="ss-ftu-guide-close" data-ss-ftu-dismiss>${escapeHtml(dismissLabel)}</button>` +
+    `</div>` +
+    `<ol class="ss-ftu-guide-steps">${stepsHtml}</ol>` +
+    `</section>` +
+    `</div>`
+  )
+}

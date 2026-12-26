@@ -404,13 +404,15 @@ test('TOOLBOX_PHASES and TOOLBOX_APPS define ordered 4-phase taxonomy and re-exp
     TOOLBOX_APPS.length,
     TOOLBOX_PHASES.reduce((sum, p) => sum + p.apps.length, 0),
   )
-  assert.equal(TOOLBOX_APPS.length, 20)
+  assert.equal(TOOLBOX_APPS.length, 22)
   const ids = new Set(TOOLBOX_APPS.map((a) => a.id))
   assert.equal(ids.size, TOOLBOX_APPS.length)
   assert.ok(ids.has('advance'))
   assert.ok(ids.has('social-engine'))
   assert.ok(ids.has('settlement'))
   assert.ok(ids.has('darkroom'))
+  assert.ok(ids.has('stateman'))
+  assert.ok(ids.has('indie-webring'))
 
   const expectedFeatures: Record<string, string> = {
     opentix: 'ticketing',
@@ -424,6 +426,8 @@ test('TOOLBOX_PHASES and TOOLBOX_APPS define ordered 4-phase taxonomy and re-exp
     advance: 'advance',
     sponsors: 'sponsors',
     partners: 'partners',
+    stateman: 'sites',
+    'indie-webring': 'webring',
     'run-of-show': 'stage',
     toolbox: 'stage',
     'dmx-god': 'stage',
