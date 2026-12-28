@@ -11,7 +11,7 @@ Every active Hounds & Houses, Set & Signal, and shared-core repo lives side by s
 
 | Folder | Repo | Version / Role | How Consumers Sync |
 | --- | --- | --- | --- |
-| `platform-core/` | `thedavidteter/platform-core` | `0.9.0` — Accounts, Hub SSO, orgs, API keys, vault, webhooks, federation, checkout (`src/checkout/`), SEO/OG (`src/seo/`), Help (`src/help/`), UI resilience (`src/ui/`), OG PNGs (`og-cards/`) | `node ../platform-core/scripts/build.mjs [--ts] --out <dest>` |
+| `platform-core/` | `thedavidteter/platform-core` | `0.9.0` — Accounts, Hub SSO, orgs, API keys, vault, webhooks, federation, checkout (`src/checkout/`), comms urgency policy (`src/comms/`), SEO/OG (`src/seo/`), Help (`src/help/`), UI resilience (`src/ui/`), OG PNGs (`og-cards/`) | `node ../platform-core/scripts/build.mjs [--ts] --out <dest>` |
 | `growth-core/` | `thedavidteter/growth-core` | `0.1.0` — Strategy compiler, beyond-CTR outcome metrics, weekly sellout retro | Vendored via `growth-core/scripts/vendor.mjs` |
 | `scan-sdk/` | `thedavidteter/scan-sdk` | `0.3.0` — Zero-dep AR room scanner, multi-scan wall-cell fusion, venue seating SDK | `scan-sdk/scripts/vendor.sh <target>` + `MANIFEST.sha256` |
 
@@ -64,7 +64,7 @@ Every active Hounds & Houses, Set & Signal, and shared-core repo lives side by s
 
 ## 5. Where Does New Code Go?
 
-- **Auth, orgs, API keys, vault, webhooks, federation, checkout, `<ss-checkout>`** → `platform-core/`
+- **Auth, orgs, API keys, vault, webhooks, federation, checkout, `<ss-checkout>`, comms urgency policy (`src/comms/`)** → `platform-core/`
 - **Booking, scheduling, twilight math, invoicing, paywalled/MLS delivery** → `field-media/`
 - **Organic social posts, newsletters, reel queues, Meta publishing** → `social-engine/`
 - **Video templates, motion graphics, `resvg`/`ffmpeg`/ONNX rendering** → `clips/`
