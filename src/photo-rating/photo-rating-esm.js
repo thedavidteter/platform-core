@@ -467,8 +467,9 @@ function parseTakenAt(value) {
 }
 
 function labelForChapter(key) {
-  const known = CHAPTER_LABELS[key]
-  if (known) return known
+  if (Object.hasOwn(CHAPTER_LABELS, key)) {
+    return CHAPTER_LABELS[key]
+  }
   return key
     .replace(/[-_]+/g, ' ')
     .replace(/\b[a-z]/g, (ch) => ch.toUpperCase())
