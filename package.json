@@ -25,7 +25,9 @@
     "./photo-rating": "./src/photo-rating/index.ts",
     "./integrations": "./src/integrations/index.ts",
     "./comms": "./src/comms/index.ts",
-    "./pairing": "./src/pairing/index.ts"
+    "./pairing": "./src/pairing/index.ts",
+    "./zip": "./src/zip/index.ts",
+    "./media": "./src/media/index.ts"
   },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.mjs test/*.test.ts",
