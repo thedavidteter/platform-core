@@ -231,4 +231,114 @@ test('signed media URL helpers round-trip and fail closed on expiry, tampering, 
     nowSec,
   })
   assert.deepEqual(trav, { ok: false, reason: 'invalid_key' })
+
+  // Whitespace oid bypass fails closed with missing_oid, and trimmed oid is returned
+  const emptyOidSig = await signMediaPayload(secret, { key: 'delivered/01.jpg', exp: nowSec + 60, dl: true, oid: '   ' })
+  assert.deepEqual(
+    await verifySignedMediaUrl({
+      url: `https://media.example/media/delivered/01.jpg?e=${nowSec + 60}&s=${emptyOidSig}&dl=1&oid=%20%20%20`,
+      secret,
+      nowSec,
+      requireOid: true,
+    }),
+    { ok: false, reason: 'missing_oid' },
+  )
+  const paddedOidSig = await signMediaPayload(secret, { key: 'delivered/01.jpg', exp: nowSec + 60, dl: true, oid: 'ord_9' })
+  assert.deepEqual(
+    await verifySignedMediaUrl({
+      url: `https://media.example/media/delivered/01.jpg?e=${nowSec + 60}&s=${paddedOidSig}&dl=1&oid=%20ord_9%20`,
+      secret,
+      nowSec,
+      requireOid: true,
+    }),
+    { ok: true, key: 'delivered/01.jpg', exp: nowSec + 60, dl: true, oid: 'ord_9' },
+  )
+
+  // routePrefix: '/' never produces '//' and verifies cleanly
+  const rootBuilt = await buildSignedMediaUrl({
+    baseUrl: 'https://media.example',
+    routePrefix: '/',
+    key: 'delivered/01.jpg',
+    secret,
+    nowSec,
+  })
+  assert.ok(rootBuilt.url.startsWith('https://media.example/delivered/01.jpg?'))
+  assert.ok(!rootBuilt.url.includes('example//'))
+  assert.deepEqual(
+    await verifySignedMediaUrl({ url: rootBuilt.url, routePrefix: '/', secret, nowSec }),
+    { ok: true, key: 'delivered/01.jpg', exp: nowSec + 3600, dl: false, oid: '' },
+  )
+
+  // downloadFilename: '0' or 'false' stays signed/verified consistently with dl=true
+  for (const trickyName of ['0', 'false', 'FALSE']) {
+    const trickyBuilt = await buildSignedMediaUrl({
+      baseUrl: 'https://media.example',
+      key: 'delivered/01.jpg',
+      secret,
+      nowSec,
+      dl: true,
+      downloadFilename: trickyName,
+      oid: 'ord_t',
+    })
+    const trickyVerified = await verifySignedMediaUrl({
+      url: trickyBuilt.url,
+      secret,
+      nowSec,
+      requireOid: true,
+    })
+    assert.deepEqual(trickyVerified, {
+      ok: true,
+      key: 'delivered/01.jpg',
+      exp: nowSec + 900,
+      dl: true,
+      oid: 'ord_t',
+    })
+  }
+})
+
+test('isMlsClean fails closed on non-array photos, non-string caption/room_tag, and relative/uppercase preview paths', () => {
+  const baseClean = sanitizeForMls({
+    slug: '100-main',
+    address_line: '100 Main St',
+    photos: [{ mls_r2_key: 'delivered/s1/mls/01.jpg', room_tag: 'Kitchen', caption: 'Bright' }],
+  })
+  assert.equal(isMlsClean(baseClean), true)
+
+  // Non-array photos fail closed
+  assert.equal(isMlsClean({ ...baseClean, photos: null }), false)
+  assert.equal(isMlsClean({ ...baseClean, photos: undefined }), false)
+  assert.equal(isMlsClean({ ...baseClean, photos: 'not-an-array' }), false)
+  assert.equal(isMlsClean({ ...baseClean, photos: {} }), false)
+
+  // Non-string caption or room_tag fail closed
+  assert.equal(
+    isMlsClean({ ...baseClean, photos: [{ key: 'mls/01.jpg', caption: { evil: 'https://evil.test' } }] }),
+    false,
+  )
+  assert.equal(
+    isMlsClean({ ...baseClean, photos: [{ key: 'mls/01.jpg', caption: 123 }] }),
+    false,
+  )
+  assert.equal(
+    isMlsClean({ ...baseClean, photos: [{ key: 'mls/01.jpg', room_tag: ['765-555-0199'], caption: '' }] }),
+    false,
+  )
+
+  // Relative & mixed-case preview/ paths rejected on photos and floorplan
+  assert.equal(
+    isMlsClean({ ...baseClean, photos: [{ key: 'preview/01.jpg', caption: '' }] }),
+    false,
+  )
+  assert.equal(
+    isMlsClean({ ...baseClean, photos: [{ key: 'delivered/Preview/01.jpg', caption: '' }] }),
+    false,
+  )
+  assert.equal(
+    isMlsClean({ ...baseClean, floorplan: { svg_key: 'preview/plan.svg', gla_sq_ft: 1200, unbranded: true } }),
+    false,
+  )
+  assert.equal(
+    isMlsClean({ ...baseClean, floorplan: { svg_key: 42, gla_sq_ft: 1200, unbranded: true } }),
+    false,
+  )
 })

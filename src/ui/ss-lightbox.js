@@ -952,7 +952,7 @@
     var host = card || img;
     var link = img && typeof img.closest === 'function' ? img.closest('a[href]') : null;
     var capNode = card && typeof card.querySelector === 'function'
-      ? card.querySelector('.cap, figcaption .ss-gal-cap, [data-ss-caption]')
+      ? card.querySelector('.cap, .ss-gal-card__cap, figcaption .ss-gal-cap, [data-ss-caption]')
       : null;
 
     var src = findAttr(host, ['data-src', 'data-view']) ||

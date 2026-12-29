@@ -366,6 +366,14 @@ test('gallery JS/CSS constants match files verbatim, pass node --check, and cont
   const aspect = galleryAspectCss({ cardSelector: '.ph-card' })
   assert.ok(aspect.includes('.ph-card img{width:100%;aspect-ratio:4 / 3;'))
   assert.ok(aspect.includes('.ph-card.is-portrait img{aspect-ratio:4 / 5;'))
+
+  const multiAspect = galleryAspectCss({ cardSelector: '.card, figure.item, [data-tile]' })
+  assert.ok(multiAspect.includes('.card img, figure.item img, [data-tile] img{'))
+  assert.ok(multiAspect.includes('.card.is-portrait img, figure.item.is-portrait img, [data-tile].is-portrait img{'))
+
+  const defaultAspect = galleryAspectCss()
+  assert.ok(defaultAspect.includes('.ss-gal-card img, [data-ss-gallery] [data-ss-card] img{'))
+  assert.ok(defaultAspect.includes('.ss-gal-card.is-portrait img, [data-ss-gallery] [data-ss-card].is-portrait img{'))
 })
 
 test('SSLightbox supports keyboard/touch/pinch/wheel/compare/hooks and delegates light dismiss to SSUI', async () => {
@@ -595,6 +603,24 @@ test('SSLightbox.bind auto-binds [data-ss-lightbox] img and [data-open-lb] skipp
   dlg = dom.body.querySelector('dialog.ss-lb')
   assert.equal(dlg.querySelector('.ss-lb__count').textContent, '2 / 2')
   assert.equal(dlg.querySelector('.ss-lb__room').textContent, 'Kitchen')
+  dlg.querySelector('.ss-lb__btn--close').click()
+
+  // Regression: extractDomItem reads .ss-gal-card__cap when data-caption and alt are absent
+  const c4 = dom.createElement('figure')
+  c4.className = 'ss-gal-card'
+  c4.setAttribute('data-id', 'card-4')
+  const img4 = dom.createElement('img')
+  img4.src = '/img/4.jpg'
+  const cap4 = dom.createElement('span')
+  cap4.className = 'ss-gal-card__cap'
+  cap4.textContent = 'Primary Suite Sunset'
+  c4.appendChild(img4)
+  c4.appendChild(cap4)
+  grid.appendChild(c4)
+  img4.dispatch('click', { target: img4 })
+  dlg = dom.body.querySelector('dialog.ss-lb')
+  assert.equal(dlg.querySelector('.ss-lb__cap').textContent, 'Primary Suite Sunset')
+  dlg.querySelector('.ss-lb__btn--close').click()
 })
 
 test('SSGallerySelect handles portrait tagging, chips, selects, dock copy/ZIP, and content-visibility: auto', async () => {
@@ -683,15 +709,24 @@ test('SSGallerySelect handles portrait tagging, chips, selects, dock copy/ZIP, a
     assert.equal(cards[i].classList.contains('ss-gal-cv-auto'), true)
   }
 
-  // Filter chips
+  // Filter chips + focus preservation across chip re-render
   const chips = mount.querySelectorAll('.ss-gal-chip')
   assert.ok(chips.some((c) => c.textContent === 'All (12)'))
   assert.ok(chips.some((c) => c.textContent === 'Kitchen (4)'))
   const kitchenChip = chips.find((c) => c.getAttribute('data-ss-filter') === 'kitchen')
+  kitchenChip.focus()
   kitchenChip.click()
   assert.equal(gal.getFilter(), 'kitchen')
   assert.equal(cards[0].hidden, true)
   assert.equal(cards[4].hidden, false)
+  assert.equal(dom.doc.activeElement.getAttribute('data-ss-filter'), 'kitchen')
+  assert.notEqual(dom.doc.activeElement, kitchenChip) // focus moved to freshly rendered chip
+
+  // buildAspectCss matches galleryAspectCss for comma-separated selectors
+  assert.equal(
+    SSGallerySelect.buildAspectCss({ cardSelector: '.card, figure.item' }),
+    galleryAspectCss({ cardSelector: '.card, figure.item' }),
+  )
 
   // Selection persistence + async rollback + maxSelects
   const norm = (v) => JSON.parse(JSON.stringify(v))
@@ -720,4 +755,52 @@ test('SSGallerySelect handles portrait tagging, chips, selects, dock copy/ZIP, a
   await mount.querySelector('[data-ss-dock-clear]').click()
   assert.deepEqual(norm(gal.getSelectedIds()), [])
   assert.equal(mount.querySelector('[data-ss-dock-zip]').disabled, true)
+})
+
+test('SSGallerySelect does not read stale memoryStore when localStorage returns null', async () => {
+  const dom = createMockDom()
+  const throwingLs = {
+    getItem() { throw new Error('blocked') },
+    setItem() { throw new Error('blocked') },
+  }
+  const sandbox = {
+    window: null,
+    document: dom.doc,
+    localStorage: throwingLs,
+    Date,
+    Math,
+    Promise,
+    Set,
+    WeakSet,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+  }
+  sandbox.window = sandbox
+  sandbox.globalThis = sandbox
+  vm.runInNewContext(SS_GALLERY_SELECT_JS, sandbox)
+
+  // Instance 1 populates memoryStore because localStorage throws
+  const g1Mount = dom.createElement('div')
+  dom.body.appendChild(g1Mount)
+  const g1 = sandbox.SSGallerySelect.create({
+    container: g1Mount,
+    storageKey: 'stale_key',
+    items: [{ id: 'a1', src: '/1.jpg' }, { id: 'a2', src: '/2.jpg' }],
+  })
+  await g1.select('a2')
+  assert.deepEqual(JSON.parse(JSON.stringify(g1.getSelectedIds())), ['a2'])
+
+  // Now localStorage becomes available and returns null for 'stale_key' -> must NOT revive 'a2'
+  sandbox.localStorage = dom.localStorage
+  const g2Mount = dom.createElement('div')
+  dom.body.appendChild(g2Mount)
+  const g2 = sandbox.SSGallerySelect.create({
+    container: g2Mount,
+    storageKey: 'stale_key',
+    items: [{ id: 'a1', src: '/1.jpg' }, { id: 'a2', src: '/2.jpg' }],
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(g2.getSelectedIds())), [])
 })

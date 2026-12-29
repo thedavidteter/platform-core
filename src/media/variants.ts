@@ -248,7 +248,16 @@ export function sanitizeMediaKey(
   return trimmed
 }
 
-/** Compute an HMAC-SHA256 base64url signature for a signed media URL. */
+function normalizeRoutePrefix(rawPrefix?: string): string {
+  const raw = rawPrefix !== undefined ? String(rawPrefix) : '/media/'
+  const trimmed = raw.replace(/^\/+|\/+$/g, '')
+  return trimmed ? `/${trimmed}/` : '/'
+}
+
+/**
+ * Compute an HMAC-SHA256 base64url signature for a signed media URL.
+ * Canonicalizes `dl` as `'1'` (true) or `'0'` (false) and trims `oid`.
+ */
 export async function signMediaPayload(
   secret: string,
   params: SignMediaPayloadParams,
@@ -314,14 +323,20 @@ export async function buildSignedMediaUrl(
       throw new Error('baseUrl must be a valid http(s) origin.')
     }
   }
-  const rawRoutePrefix = opts.routePrefix !== undefined ? String(opts.routePrefix) : '/media/'
-  const routePrefix = '/' + rawRoutePrefix.replace(/^\/+|\/+$/g, '') + '/'
+  const routePrefix = normalizeRoutePrefix(opts.routePrefix)
   const encodedKey = cleanKey.split('/').map((seg) => encodeURIComponent(seg)).join('/')
   const params = new URLSearchParams()
   params.set('e', String(exp))
   params.set('s', sig)
   if (dl) {
-    params.set('dl', opts.downloadFilename ? String(opts.downloadFilename).slice(0, 120) : '1')
+    const cleanName = opts.downloadFilename ? String(opts.downloadFilename).trim().slice(0, 120) : ''
+    const dlVal =
+      !cleanName
+        ? '1'
+        : cleanName === '0' || cleanName.toLowerCase() === 'false'
+          ? `download-${cleanName}`
+          : cleanName
+    params.set('dl', dlVal)
     if (oid) params.set('oid', oid)
   }
   if (opts.width !== undefined && opts.width !== null && Number.isFinite(Number(opts.width)) && Number(opts.width) > 0) {
@@ -349,8 +364,7 @@ export async function verifySignedMediaUrl(
 
   let key = opts.key
   if (key === undefined) {
-    const rawPrefix = opts.routePrefix !== undefined ? String(opts.routePrefix) : '/media/'
-    const normPrefix = '/' + rawPrefix.replace(/^\/+|\/+$/g, '') + '/'
+    const normPrefix = normalizeRoutePrefix(opts.routePrefix)
     if (!parsed.pathname.startsWith(normPrefix)) {
       return { ok: false, reason: 'prefix_mismatch' }
     }
@@ -385,8 +399,8 @@ export async function verifySignedMediaUrl(
   }
 
   const dlParam = parsed.searchParams.get('dl')
-  const dl = Boolean(dlParam && dlParam !== '0' && dlParam !== 'false')
-  const oid = parsed.searchParams.get('oid') || ''
+  const dl = Boolean(dlParam && dlParam !== '0' && dlParam.toLowerCase() !== 'false')
+  const oid = (parsed.searchParams.get('oid') || '').trim()
   if (opts.requireOid && dl && !oid) {
     return { ok: false, reason: 'missing_oid' }
   }

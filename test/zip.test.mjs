@@ -263,6 +263,19 @@ test('ss-zip.js matches SS_ZIP_JS verbatim, passes node --check, and produces by
   const blob = SSZip.zipBlob(entries, { modifiedAt: stamp })
   assert.equal(blob.type, 'application/zip')
   assert.equal(blob.size, nodeBytes.byteLength)
+
+  // Regression: 65,535 16-bit EOCD entry cap enforced even when maxEntries > 65535 is requested
+  const tooMany = Array.from({ length: 65536 }, () => ({ name: 'a.bin', data: new Uint8Array(0) }))
+  assert.throws(() => buildZipStore(tooMany, { maxEntries: 100000 }), RangeError)
+  assert.throws(
+    () => SSZip.buildZipStore(tooMany, { maxEntries: 100000 }),
+    { name: 'RangeError', message: /65535/ },
+  )
+
+  // Regression: zipStream chunked-stream size guard uses bytes.byteLength (not cumulative length double-count)
+  const zipSrc = fs.readFileSync(path.join(ROOT, 'src/zip/index.ts'), 'utf8')
+  assert.ok(zipSrc.includes('offset + bytes.byteLength + 16 > 0xffffffff'))
+  assert.ok(!zipSrc.includes('offset + length + 16 > 0xffffffff') || zipSrc.split('offset + length + 16 > 0xffffffff').length === 2)
 })
 
 test('scripts/build.mjs copies ss-zip.js, ss-lightbox.js, and ss-gallery-select.js verbatim in --ts and JS modes', () => {

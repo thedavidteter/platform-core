@@ -88,21 +88,26 @@
 
   function readStorageArray(key) {
     if (!key) return null;
-    var raw = null;
     var ls = getSafeLocalStorage();
     if (ls) {
-      try { raw = ls.getItem(key); } catch (e) {}
+      try {
+        var raw = ls.getItem(key);
+        if (raw === null || raw === undefined) return null;
+        var parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : null;
+      } catch (e) {
+        /* fall back to memoryStore only when localStorage throws */
+      }
     }
-    if (!raw && Object.prototype.hasOwnProperty.call(memoryStore, key)) {
-      raw = memoryStore[key];
+    if (Object.prototype.hasOwnProperty.call(memoryStore, key)) {
+      try {
+        var memParsed = JSON.parse(memoryStore[key]);
+        return Array.isArray(memParsed) ? memParsed : null;
+      } catch (e2) {
+        return null;
+      }
     }
-    if (!raw) return null;
-    try {
-      var parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : null;
-    } catch (e2) {
-      return null;
-    }
+    return null;
   }
 
   function writeStorageArray(key, arr) {
@@ -490,6 +495,17 @@
       return { keys: keys, counts: counts, labels: labels };
     }
 
+    function containsNode(parent, child) {
+      if (!parent || !child) return false;
+      if (typeof parent.contains === 'function') return parent.contains(child);
+      var cur = child;
+      while (cur) {
+        if (cur === parent) return true;
+        cur = cur.parentNode || null;
+      }
+      return false;
+    }
+
     function renderChips() {
       if (cfg.showFilters === false || !records.length) return;
       var buckets = computeFilterBuckets();
@@ -510,6 +526,13 @@
       }
       if (!chipsEl) return;
 
+      var restoreFilterFocus = null;
+      if (typeof document !== 'undefined' && document.activeElement &&
+          containsNode(chipsEl, document.activeElement) &&
+          typeof document.activeElement.getAttribute === 'function') {
+        restoreFilterFocus = document.activeElement.getAttribute('data-ss-filter');
+      }
+
       clearChildren(chipsEl);
       var defs = [{ key: 'all', label: 'All (' + records.length + ')' }];
       for (var i = 0; i < buckets.keys.length; i++) {
@@ -520,6 +543,7 @@
         defs.push({ key: '__selected__', label: (cfg.selectedFilterLabel || 'Selected') + ' (' + selectedOrder.length + ')' });
       }
 
+      var focusTarget = null;
       for (var j = 0; j < defs.length; j++) {
         (function (def) {
           var isAct = normRoomKey(activeFilter) === def.key;
@@ -531,7 +555,13 @@
             setFilter(def.key);
           });
           chipsEl.appendChild(chip);
+          if (restoreFilterFocus !== null && def.key === restoreFilterFocus) {
+            focusTarget = chip;
+          }
         })(defs[j]);
+      }
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        try { focusTarget.focus({ preventScroll: true }); } catch (e) { focusTarget.focus(); }
       }
     }
 
@@ -868,11 +898,20 @@
 
   function buildAspectCss(opts) {
     var cfg = opts || {};
-    var selector = cfg.cardSelector ? String(cfg.cardSelector) : '.ss-gal-card, [data-ss-gallery] [data-ss-card]';
+    var rawSelector = cfg.cardSelector ? String(cfg.cardSelector) : '.ss-gal-card, [data-ss-gallery] [data-ss-card]';
+    var parts = rawSelector.split(',');
+    var list = [];
+    for (var i = 0; i < parts.length; i++) {
+      var trimmed = parts[i].trim();
+      if (trimmed) list.push(trimmed);
+    }
+    if (!list.length) list = ['.ss-gal-card', '[data-ss-gallery] [data-ss-card]'];
     var landscape = cfg.landscapeRatio ? String(cfg.landscapeRatio) : '4 / 3';
     var portrait = cfg.portraitRatio ? String(cfg.portraitRatio) : '4 / 5';
-    return selector + ' img{width:100%;aspect-ratio:' + landscape + ';object-fit:cover;object-position:50% 18%;display:block;}\n' +
-      selector + '.is-portrait img{aspect-ratio:' + portrait + ';object-position:50% 16%;}';
+    var landscapeSel = list.map(function (s) { return s + ' img'; }).join(', ');
+    var portraitSel = list.map(function (s) { return s + '.is-portrait img'; }).join(', ');
+    return landscapeSel + '{width:100%;aspect-ratio:' + landscape + ';object-fit:cover;object-position:50% 18%;display:block;}\n' +
+      portraitSel + '{aspect-ratio:' + portrait + ';object-position:50% 16%;}';
   }
 
   var api = {

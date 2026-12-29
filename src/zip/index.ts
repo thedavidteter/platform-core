@@ -184,10 +184,11 @@ export function buildZipStore(
 ): Uint8Array {
   if (!Array.isArray(entries)) throw new TypeError('entries must be an array.')
   const cfg: ZipBuildOptions = opts instanceof Date ? { modifiedAt: opts } : (opts || {})
-  const maxEntries =
+  const requestedMaxEntries =
     typeof cfg.maxEntries === 'number' && Number.isFinite(cfg.maxEntries) && cfg.maxEntries >= 0
       ? Math.floor(cfg.maxEntries)
       : MAX_ZIP_ENTRIES
+  const maxEntries = Math.min(requestedMaxEntries, 65535)
   const maxBytes =
     typeof cfg.maxBytes === 'number' && Number.isFinite(cfg.maxBytes) && cfg.maxBytes >= 0
       ? cfg.maxBytes
@@ -384,7 +385,7 @@ export function zipStream(
             }
             const bytes = toBytes(chunk.value)
             length += bytes.byteLength
-            if (length > 0xffffffff || offset + length + 16 > 0xffffffff) {
+            if (length > 0xffffffff || offset + bytes.byteLength + 16 > 0xffffffff) {
               throw new RangeError('ZIP exceeds the 4 GiB size limit')
             }
             if (expectedSize !== null && length > expectedSize) {

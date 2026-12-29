@@ -168,18 +168,21 @@ export function isMlsClean(payload: unknown): payload is MlsCleanPayload {
   for (const k of FORBIDDEN_TOP_LEVEL_KEYS) {
     if (Object.prototype.hasOwnProperty.call(rec, k)) return false
   }
-  const photos = Array.isArray(rec.photos) ? rec.photos : []
-  for (const raw of photos) {
+  if (!Array.isArray(rec.photos)) return false
+  for (const raw of rec.photos) {
     if (!raw || typeof raw !== 'object') return false
     const p = raw as Record<string, unknown>
     if (typeof p.key !== 'string' || p.key.trim() === '') return false
-    if (/\/preview\//.test(p.key)) return false
+    if (/(?:^|\/)preview\//i.test(p.key)) return false
+    if (p.caption !== undefined && p.caption !== null && typeof p.caption !== 'string') return false
+    if (p.room_tag !== undefined && p.room_tag !== null && typeof p.room_tag !== 'string') return false
     if (hasContactOrUrl(typeof p.caption === 'string' ? p.caption : '')) return false
     if (hasContactOrUrl(typeof p.room_tag === 'string' ? p.room_tag : '')) return false
   }
   if (rec.floorplan && typeof rec.floorplan === 'object') {
     const fp = rec.floorplan as Record<string, unknown>
-    if (typeof fp.svg_key === 'string' && /\/preview\//.test(fp.svg_key)) return false
+    if (fp.svg_key !== undefined && fp.svg_key !== null && typeof fp.svg_key !== 'string') return false
+    if (typeof fp.svg_key === 'string' && /(?:^|\/)preview\//i.test(fp.svg_key)) return false
   }
   return true
 }

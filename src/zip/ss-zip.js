@@ -117,9 +117,10 @@
   function buildZipStore(entries, opts) {
     if (!Array.isArray(entries)) throw new TypeError('entries must be an array.');
     var cfg = opts instanceof Date ? { modifiedAt: opts } : (opts || {});
-    var maxEntries = typeof cfg.maxEntries === 'number' && Number.isFinite(cfg.maxEntries) && cfg.maxEntries >= 0
+    var requestedMaxEntries = typeof cfg.maxEntries === 'number' && Number.isFinite(cfg.maxEntries) && cfg.maxEntries >= 0
       ? Math.floor(cfg.maxEntries)
       : MAX_ZIP_ENTRIES;
+    var maxEntries = Math.min(requestedMaxEntries, 65535);
     var maxBytes = typeof cfg.maxBytes === 'number' && Number.isFinite(cfg.maxBytes) && cfg.maxBytes >= 0
       ? cfg.maxBytes
       : MAX_ZIP_TOTAL_BYTES;
