@@ -27,6 +27,7 @@
     '.ss-lb__btn--save{border-color:#ff6600;background:#ff6600;color:#12110e;}',
     '.ss-lb__btn--save:hover{background:#ff7a1f;border-color:#ff7a1f;}',
     '.ss-lb__btn--close{font-size:22px;padding:0;width:44px;}',
+    '.ss-lb__btn[hidden]{display:none;}',
     '.ss-lb__stage{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px 64px;overflow:hidden;touch-action:pan-y;user-select:none;}',
     '.ss-lb.is-zoomed .ss-lb__stage,.ss-lb.is-comparing .ss-lb__stage{touch-action:none;}',
     '.ss-lb__viewport{position:relative;display:flex;align-items:center;justify-content:center;max-width:100%;max-height:100%;transform-origin:center center;transition:transform .16s ease;}',

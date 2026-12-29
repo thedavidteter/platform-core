@@ -347,6 +347,8 @@ test('gallery JS/CSS constants match files verbatim, pass node --check, and cont
     '@starting-style',
     'transition-behavior:allow-discrete',
     'touch-action:pan-y',
+    '.ss-lb__btn[hidden]{display:none;}',
+    '.ss-lb__nav[hidden]{display:none;}',
     'prefers-reduced-motion:reduce',
   ]) {
     assert.ok(UI_LIGHTBOX_CSS.includes(token), `Missing lightbox CSS token: ${token}`)
@@ -358,6 +360,7 @@ test('gallery JS/CSS constants match files verbatim, pass node --check, and cont
     'content-visibility:auto',
     'contain-intrinsic-size:auto none auto 340px',
     '.ss-gal-chips',
+    '.ss-gal-chips[hidden]{display:none;}',
     '.ss-gal-dock',
   ]) {
     assert.ok(UI_GALLERY_SELECT_CSS.includes(token), `Missing gallery-select CSS token: ${token}`)
@@ -803,4 +806,146 @@ test('SSGallerySelect does not read stale memoryStore when localStorage returns 
     items: [{ id: 'a1', src: '/1.jpg' }, { id: 'a2', src: '/2.jpg' }],
   })
   assert.deepEqual(JSON.parse(JSON.stringify(g2.getSelectedIds())), [])
+})
+
+test('SSGallerySelect minFilterCount collapses singleton room pills cleanly', () => {
+  const dom = createMockDom()
+  const sandbox = {
+    window: null,
+    document: dom.doc,
+    localStorage: dom.localStorage,
+    Date,
+    Math,
+    Promise,
+    Set,
+    WeakSet,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+  }
+  sandbox.window = sandbox
+  sandbox.globalThis = sandbox
+  vm.runInNewContext(SS_GALLERY_SELECT_JS, sandbox)
+
+  // All singletons with minFilterCount: 2 and showFavoritesFilter: false -> no redundant filter strip
+  const allSingleMount = dom.createElement('div')
+  const allSingleChips = dom.createElement('div')
+  dom.body.appendChild(allSingleChips)
+  dom.body.appendChild(allSingleMount)
+  sandbox.SSGallerySelect.create({
+    container: allSingleMount,
+    filtersContainer: allSingleChips,
+    showFavoritesFilter: false,
+    minFilterCount: 2,
+    items: [
+      { id: '1', src: '/1.jpg', room: 'Angle One' },
+      { id: '2', src: '/2.jpg', room: 'Angle Two' },
+      { id: '3', src: '/3.jpg', room: 'Angle Three' },
+    ],
+  })
+  assert.equal(allSingleChips.querySelectorAll('.ss-gal-chip').length, 0)
+
+  // Mixed buckets: groups with >=2 stay, singletons are dropped from chips
+  const mixedMount = dom.createElement('div')
+  const mixedChips = dom.createElement('div')
+  dom.body.appendChild(mixedChips)
+  dom.body.appendChild(mixedMount)
+  sandbox.SSGallerySelect.create({
+    container: mixedMount,
+    filtersContainer: mixedChips,
+    showFavoritesFilter: false,
+    minFilterCount: 2,
+    items: [
+      { id: '1', src: '/1.jpg', room: 'Storefront' },
+      { id: '2', src: '/2.jpg', room: 'Storefront' },
+      { id: '3', src: '/3.jpg', room: 'Courthouse Square' },
+      { id: '4', src: '/4.jpg', room: 'Courthouse Square' },
+      { id: '5', src: '/5.jpg', room: 'Rear Alley' },
+    ],
+  })
+  const labels = mixedChips.querySelectorAll('.ss-gal-chip').map((c) => c.textContent)
+  assert.deepEqual(labels, ['All (5)', 'Storefront (2)', 'Courthouse Square (2)'])
+
+  // collapseSingletonsOver: keeps 3 singletons when <= threshold, hides when > threshold
+  const smallMount = dom.createElement('div')
+  const smallChips = dom.createElement('div')
+  dom.body.appendChild(smallChips)
+  dom.body.appendChild(smallMount)
+  sandbox.SSGallerySelect.create({
+    container: smallMount,
+    filtersContainer: smallChips,
+    showFavoritesFilter: false,
+    collapseSingletonsOver: 3,
+    items: [
+      { id: '1', src: '/1.jpg', room: 'Exterior' },
+      { id: '2', src: '/2.jpg', room: 'Kitchen' },
+      { id: '3', src: '/3.jpg', room: 'Living Room' },
+    ],
+  })
+  assert.equal(smallChips.querySelectorAll('.ss-gal-chip').length, 4)
+
+  const manyMount = dom.createElement('div')
+  const manyChips = dom.createElement('div')
+  dom.body.appendChild(manyChips)
+  dom.body.appendChild(manyMount)
+  sandbox.SSGallerySelect.create({
+    container: manyMount,
+    filtersContainer: manyChips,
+    showFavoritesFilter: false,
+    collapseSingletonsOver: 3,
+    items: [
+      { id: '1', src: '/1.jpg', room: 'A' },
+      { id: '2', src: '/2.jpg', room: 'B' },
+      { id: '3', src: '/3.jpg', room: 'C' },
+      { id: '4', src: '/4.jpg', room: 'D' },
+    ],
+  })
+  assert.equal(manyChips.querySelectorAll('.ss-gal-chip').length, 0)
+
+  // Mixed buckets > collapseAfter: keeps groups >= 2 and drops (1) singletons
+  const mixOverMount = dom.createElement('div')
+  const mixOverChips = dom.createElement('div')
+  dom.body.appendChild(mixOverChips)
+  dom.body.appendChild(mixOverMount)
+  sandbox.SSGallerySelect.create({
+    container: mixOverMount,
+    filtersContainer: mixOverChips,
+    showFavoritesFilter: false,
+    collapseSingletonsOver: 3,
+    items: [
+      { id: '1', src: '/1.jpg', room: 'Main Room' },
+      { id: '2', src: '/2.jpg', room: 'Main Room' },
+      { id: '3', src: '/3.jpg', room: 'Exterior' },
+      { id: '4', src: '/4.jpg', room: 'Alley' },
+      { id: '5', src: '/5.jpg', room: 'Roof' },
+    ],
+  })
+  assert.deepEqual(
+    mixOverChips.querySelectorAll('.ss-gal-chip').map((c) => c.textContent),
+    ['All (5)', 'Main Room (2)'],
+  )
+
+  // Combined collapseSingletonsOver + minFilterCount preserves minFilterCount even when <= collapseAfter
+  const comboMount = dom.createElement('div')
+  const comboChips = dom.createElement('div')
+  dom.body.appendChild(comboChips)
+  dom.body.appendChild(comboMount)
+  sandbox.SSGallerySelect.create({
+    container: comboMount,
+    filtersContainer: comboChips,
+    showFavoritesFilter: false,
+    collapseSingletonsOver: 6,
+    minFilterCount: 2,
+    items: [
+      { id: '1', src: '/1.jpg', room: 'Main Room' },
+      { id: '2', src: '/2.jpg', room: 'Main Room' },
+      { id: '3', src: '/3.jpg', room: 'Entry' },
+    ],
+  })
+  assert.deepEqual(
+    comboChips.querySelectorAll('.ss-gal-chip').map((c) => c.textContent),
+    ['All (3)', 'Main Room (2)'],
+  )
 })
