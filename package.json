@@ -28,7 +28,8 @@
     "./pairing": "./src/pairing/index.ts",
     "./zip": "./src/zip/index.ts",
     "./media": "./src/media/index.ts",
-    "./anti-scalping": "./src/anti-scalping/index.ts"
+    "./anti-scalping": "./src/anti-scalping/index.ts",
+    "./media-intake": "./src/media-intake/index.ts"
   },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.mjs test/*.test.ts",

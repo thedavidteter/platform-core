@@ -36,6 +36,8 @@ export type EcosystemAppId =
   | 'logistics'
   | 'bench-ops'
   | 'setandsignal'
+  | 'houndsandhouses'
+  | 'field-media'
 
 export const HANDOFF_EVENT_TYPES = [
   'photobooth.session.captured',
@@ -50,6 +52,9 @@ export const HANDOFF_EVENT_TYPES = [
   'crm.contact.upserted',
   'qr.scan.attributed',
   'partner.referral.converted',
+  'media.bundle.ingested',
+  'media.timeline.synced',
+  'floorplan.bundle.merged',
 ] as const
 
 export type HandoffEventName = (typeof HANDOFF_EVENT_TYPES)[number]
@@ -157,6 +162,48 @@ export const HANDOFF_FLYWHEEL_EDGES: readonly HandoffFlywheelEdge[] = Object.fre
     event: 'crm.contact.upserted',
     artifact: 'Normalized opted-in contact record for lifecycle follow-ups',
     attributionCarryForward: ['org_slug', 'contact_id', 'source_app'],
+  },
+  {
+    from: 'setandsignal',
+    to: 'clips',
+    event: 'media.bundle.ingested',
+    artifact: 'Normalized ss.media.intake/1 job reference for photo/video/audio/BEV processing',
+    attributionCarryForward: ['org_slug', 'event_id', 'job_id', 'scope_type', 'scope_id', 'usage'],
+  },
+  {
+    from: 'setandsignal',
+    to: 'darkroom',
+    event: 'media.bundle.ingested',
+    artifact: 'Shoot photo intake item carrying exposure/sharpness/dHash and usage flags',
+    attributionCarryForward: ['org_slug', 'scope_id', 'job_id', 'usage'],
+  },
+  {
+    from: 'setandsignal',
+    to: 'social-engine',
+    event: 'media.bundle.ingested',
+    artifact: 'Strictly usage=cleared processed media asset eligible for social queues',
+    attributionCarryForward: ['org_slug', 'event_id', 'job_id', 'usage'],
+  },
+  {
+    from: 'clips',
+    to: 'setandsignal',
+    event: 'media.timeline.synced',
+    artifact: 'Cross-correlated multi-track audio offset_ms + transcript key for Recap/Night reels',
+    attributionCarryForward: ['org_slug', 'event_id', 'session_id', 'ref_track_id'],
+  },
+  {
+    from: 'houndsandhouses',
+    to: 'field-media',
+    event: 'floorplan.bundle.merged',
+    artifact: 'Merged multi-device house floorplan scene, BEV inference, and 360 tour deliverables',
+    attributionCarryForward: ['org_slug', 'job_id', 'bundle_count', 'floor_count'],
+  },
+  {
+    from: 'houndsandhouses',
+    to: 'logistics',
+    event: 'floorplan.bundle.merged',
+    artifact: 'Aligned architectural floor outlines & seat_map_ref payload for event seating setup',
+    attributionCarryForward: ['org_slug', 'job_id', 'seat_map_ref'],
   },
 ])
 
@@ -518,6 +565,72 @@ export const HANDOFF_EVENT_DESCRIPTORS: Readonly<Record<HandoffEventName, Handof
       gross_revenue_cents: { type: 'number', required: true, min: 0, description: 'Attributed gross revenue in USD cents.' },
       commission_cents: { type: 'number', required: true, min: 0, description: 'Calculated partner commission in USD cents.' },
       converted_at: { type: 'string', required: true, minLength: 1, description: 'ISO-8601 conversion timestamp.' },
+    },
+  }),
+
+  'media.bundle.ingested': defineDescriptor({
+    name: 'media.bundle.ingested',
+    description: 'Emitted when ss.media.intake/1 accepts and indexes normalized photo, video, audio, 360, or floorplan media.',
+    entityType: 'media_ingest_job',
+    sourceApp: 'setandsignal',
+    targetApps: ['clips', 'darkroom', 'social-engine', 'field-media', 'logistics'],
+    defaultSeverity: 'info',
+    suggestedNextTool: 'render_clip',
+    safeToAutoRun: false,
+    fields: {
+      ...COMMON_FIELDS,
+      job_id: { type: 'string', required: true, minLength: 1, description: 'D1 media_ingest_jobs ID.' },
+      scope_type: { type: 'string', required: true, enum: ['event', 'property_order', 'shoot', 'talent'], description: 'Owner scope type.' },
+      scope_id: { type: 'string', required: true, minLength: 1, description: 'Owner scope identifier.' },
+      kind: { type: 'string', required: true, enum: ['photo', 'video', 'audio', '360_pano', 'floorplan_bundle'], description: 'Media kind.' },
+      role: { type: 'string', required: true, minLength: 1, description: 'Capture track/asset role.' },
+      media_id: { type: 'string', required: false, description: 'Normalized media table ID.' },
+      r2_key: { type: 'string', required: false, description: 'R2 object key for raw or processed asset.' },
+      usage: { type: 'string', required: false, enum: ['internal', 'cleared', 'restricted'], description: 'Publication clearance state.' },
+      clock_offset_ms: { type: 'number', required: false, description: 'Device-to-server clock offset applied in ms.' },
+      source_app: { type: 'string', required: false, description: 'Originating capture surface.' },
+    },
+  }),
+
+  'media.timeline.synced': defineDescriptor({
+    name: 'media.timeline.synced',
+    description: 'Emitted when clips-renderer solves multi-track audio offset_ms and transcription keys for a session.',
+    entityType: 'media_timeline',
+    sourceApp: 'clips',
+    targetApps: ['setandsignal', 'social-engine', 'studio'],
+    defaultSeverity: 'info',
+    suggestedNextTool: 'render_clip',
+    safeToAutoRun: false,
+    fields: {
+      ...COMMON_FIELDS,
+      session_id: { type: 'string', required: true, minLength: 1, description: 'Animation/recording session ID.' },
+      ref_track_id: { type: 'string', required: true, minLength: 1, description: 'Reference track ID (e.g. board mix).' },
+      track_count: { type: 'number', required: true, min: 1, description: 'Total audio/video tracks aligned.' },
+      offset_ms: { type: 'number', required: false, description: 'Primary solved relative offset in ms.' },
+      transcript_key: { type: 'string', required: false, description: 'Optional R2 key to aligned STT transcript JSON.' },
+      clip_id: { type: 'string', required: false, description: 'Optional linked render/clip ID.' },
+    },
+  }),
+
+  'floorplan.bundle.merged': defineDescriptor({
+    name: 'floorplan.bundle.merged',
+    description: 'Emitted when multi-device hh.scan.bundle/1 scans finish global pose-graph fusion and cleanup.',
+    entityType: 'floorplan_job',
+    sourceApp: 'houndsandhouses',
+    targetApps: ['setandsignal', 'field-media', 'logistics', 'clips'],
+    defaultSeverity: 'info',
+    suggestedNextTool: null,
+    safeToAutoRun: true,
+    fields: {
+      ...COMMON_FIELDS,
+      job_id: { type: 'string', required: true, minLength: 1, description: 'Floorplan scanning job/order ID.' },
+      bundle_count: { type: 'number', required: true, min: 1, description: 'Number of hh.scan.bundle/1 slices merged.' },
+      floor_count: { type: 'number', required: true, min: 1, description: 'Number of stacked floors solved.' },
+      gla_sq_ft: { type: 'number', required: false, min: 0, description: 'Computed ANSI Z765 GLA in square feet.' },
+      scene_url: { type: 'string', required: false, description: 'Canonical hh.scene/1 JSON URL or key.' },
+      tour_url: { type: 'string', required: false, description: 'Canonical hh.tour/1 deliverable URL.' },
+      seat_map_ref: { type: 'string', required: false, description: 'Logistics/OpenTix seat_map_ref identifier.' },
+      confidence: { type: 'number', required: false, min: 0, max: 1, description: 'Overall multi-bundle alignment confidence.' },
     },
   }),
 })
