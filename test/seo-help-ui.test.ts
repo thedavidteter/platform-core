@@ -46,10 +46,10 @@ const EXPECTED_SURFACES = [
   'field-media',
 ]
 
-test('PLATFORM_CORE_VERSION is 0.9.0 and matches package.json', () => {
+test('PLATFORM_CORE_VERSION is 0.10.0 and matches package.json', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
-  assert.equal(PLATFORM_CORE_VERSION, '0.9.0')
-  assert.equal(pkg.version, '0.9.0')
+  assert.equal(PLATFORM_CORE_VERSION, '0.10.0')
+  assert.equal(pkg.version, '0.10.0')
   assert.equal(pkg.exports['./seo'], './src/seo/index.ts')
   assert.equal(pkg.exports['./help'], './src/help/index.ts')
   assert.equal(pkg.exports['./ui'], './src/ui/index.ts')

@@ -1,4 +1,4 @@
-export const PLATFORM_CORE_VERSION = '0.9.0'
+export const PLATFORM_CORE_VERSION = '0.10.0'
 
 export * from './accounts/index.ts'
 export * from './org/org.ts'
@@ -22,3 +22,4 @@ export * from './comms/index.ts'
 export * from './pairing/index.ts'
 export * from './zip/index.ts'
 export * from './media/index.ts'
+export * from './anti-scalping/index.ts'
