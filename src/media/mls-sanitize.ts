@@ -1,7 +1,7 @@
 /**
  * media/mls-sanitize.ts — Canonical strict MLS unbranded isolation (MIT).
  *
- * Matches Field Media and Hounds & Houses Media marketing Worker 1:1:
+ * Matches Field Media and real-estate marketing Worker 1:1:
  * strips photographer watermarks, agent headshots/names, brokerage logos/colors,
  * phone/email/URL strings, off-site amenity links, and lead-capture forms,
  * and rejects any `/preview/` asset path.
