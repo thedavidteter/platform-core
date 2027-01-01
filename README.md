@@ -37,6 +37,10 @@ node scripts/build.mjs --ts --check --out ../ticketing/src/platform-core
 # JavaScript Workers (compiled dist): photobooth, song-appeal, ss-toolbox, run-of-show, logistics, box-office, dmx-god, social-engine, field-media
 node scripts/build.mjs --out ../song-appeal/src/platform-core
 node scripts/build.mjs --check --out ../song-appeal/src/platform-core
+
+# Selective vendoring (auto-resolves cross-module deps, prunes index.ts/js, writes PLATFORM_CORE_MODULES):
+node scripts/build.mjs --modules accounts,checkout,federation,help,mark-place,org,seo,ui,vault,webhooks --out ../field-media/src/platform-core
+node scripts/build.mjs --check --out ../field-media/src/platform-core
 ```
 
 Both `--ts` and JS modes copy `ui/ss-ui.js`, `checkout/embed/ss-checkout.js`, `mark-place/mark-place-esm.js`, and `mark-place/ss-mark-place.js` verbatim alongside `PLATFORM_CORE_VERSION`.
