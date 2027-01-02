@@ -16,7 +16,7 @@ import {
 
 test('handoff event descriptors cover the full ecosystem flywheel', () => {
   assert.equal(HANDOFF_SCHEMA_VERSION, '1.0.0')
-  assert.equal(HANDOFF_EVENT_TYPES.length, 12)
+  assert.equal(HANDOFF_EVENT_TYPES.length, 15)
 
   for (const name of HANDOFF_EVENT_TYPES) {
     assert.equal(isHandoffEventType(name), true)
@@ -125,3 +125,56 @@ test('buildHandoffEvent produces SEP-3415 compatible EventLogInput and blocks un
     }),
   )
 })
+
+test('media.bundle.ingested, media.timeline.synced, and floorplan.bundle.merged validate and build cleanly', () => {
+  const ing = buildHandoffEvent('media.bundle.ingested', {
+    eventId: 'evt_mi_1',
+    entityId: 'job_mi_1',
+    summary: 'Audio stem job_mi_1 ingested for night_42',
+    payload: {
+      org_slug: 'setandsignal',
+      event_id: 'night_42',
+      job_id: 'job_mi_1',
+      scope_type: 'event',
+      scope_id: 'night_42',
+      kind: 'audio',
+      role: 'board_mix',
+      usage: 'cleared',
+      clock_offset_ms: 120,
+    },
+  })
+  assert.equal(ing.source, 'setandsignal')
+  assert.deepEqual(ing.data?.target_apps, ['clips', 'darkroom', 'social-engine', 'field-media', 'logistics'])
+
+  const syncEv = buildHandoffEvent('media.timeline.synced', {
+    eventId: 'evt_ts_1',
+    entityId: 'sess_1',
+    summary: 'Synced 3 audio tracks (offset +450ms)',
+    payload: {
+      org_slug: 'setandsignal',
+      session_id: 'sess_1',
+      ref_track_id: 'trk_board',
+      track_count: 3,
+      offset_ms: 450,
+    },
+  })
+  assert.equal(syncEv.source, 'clips')
+  assert.equal(syncEv.action?.suggested_next_tool, 'render_clip')
+
+  const fp = buildHandoffEvent('floorplan.bundle.merged', {
+    eventId: 'evt_fp_1',
+    entityId: 'job_house_1',
+    summary: 'Merged 4 bundles across 3 floors',
+    payload: {
+      org_slug: 'houndsandhouses',
+      job_id: 'job_house_1',
+      bundle_count: 4,
+      floor_count: 3,
+      gla_sq_ft: 2450,
+      seat_map_ref: 'lay-house-1',
+    },
+  })
+  assert.equal(fp.source, 'houndsandhouses')
+  assert.equal(fp.action?.safe_to_auto_run, true)
+})
+
